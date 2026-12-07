@@ -873,6 +873,25 @@ export default function App() {
         <button className="btn-secondary" onClick={fetchData}>
           Refrescar
         </button>
+        <a
+          className="btn-outline"
+          title="Descarga los movimientos de los filtros actuales para abrirlos en Excel"
+          href={`${API_BASE}/api/events/export.csv?${new URLSearchParams(
+            Object.fromEntries(
+              Object.entries({
+                camera_id: cameraFilter,
+                date: dateFilter,
+                shift: shiftFilter !== 'todos' ? shiftFilter : '',
+                class_name: classFilter,
+              }).filter(([, v]) => v)
+            )
+          ).toString()}`}
+        >
+          Descargar Excel (CSV)
+        </a>
+        <a className="btn-outline" href="/guia.html" target="_blank" rel="noreferrer" title="Guia de uso">
+          Ayuda
+        </a>
       </section>
 
       {/* TARJETAS KPI */}

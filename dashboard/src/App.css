@@ -853,3 +853,11 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* Enlaces con apariencia de boton (Descargar CSV, Ayuda) */
+a.btn-outline {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+}

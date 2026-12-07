@@ -14,6 +14,8 @@ Incluye:
 """
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import time
@@ -24,13 +26,13 @@ from typing import Optional, List
 
 from fastapi import FastAPI, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from src.db.database import get_db, create_session_factory, PROJECT_ROOT
+from src.db.database import get_db, get_db_url, create_session_factory, PROJECT_ROOT
 from src.db.models import PipelineRun, KitchenEvent, save_report_to_db
 from src.db.queries import (
     FilterError,
@@ -41,6 +43,7 @@ from src.db.queries import (
     jornada_bounds,
     jornada_hour_order,
 )
+from src.utils.maintenance import DEFAULT_PHOTO_DAYS, MaintenanceThread
 from src.utils.video_meta import resolve_video_start
 from src.events.zones import load_zones
 from src.live.capture import is_live_source
@@ -237,11 +240,23 @@ def autostart_cameras():
     return started
 
 
+def photo_retention_days():
+    """Dias que se conservan las fotos de evidencia ("dias_conservar_fotos"; 0 = siempre)."""
+    try:
+        return int(load_cameras_config().get("dias_conservar_fotos", DEFAULT_PHOTO_DAYS))
+    except (TypeError, ValueError):
+        return DEFAULT_PHOTO_DAYS
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     seed_existing_reports_if_empty()
+    maintenance = MaintenanceThread(
+        SNAPSHOTS_DIR, get_db_url, OUTPUT_DIR / "respaldos", photo_retention_days
+    ).start()
     autostart_cameras()
     yield
+    maintenance.stop()
     live_monitors.stop_all()
     pipeline_job.cancel()
 
@@ -430,6 +445,39 @@ def list_events(
         "mostrados": len(events),
         "eventos": [e.to_dict() for e in events],
     }
+
+
+@app.get("/api/events/export.csv")
+def export_events_csv(
+    camera_id: Optional[str] = Query(None),
+    date: Optional[str] = Query(None, description="Jornada YYYY-MM-DD"),
+    shift: Optional[str] = Query(None),
+    class_name: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Descarga los eventos del filtro en CSV (se abre directo en Excel)."""
+    try:
+        query = apply_event_filters(db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
+                                    class_name=class_name)
+    except FilterError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=";")  # ";" para Excel en espanol
+    writer.writerow(["Fecha y hora", "Camara", "Objeto", "Movimiento", "Zona", "Segundo del video", "Foto"])
+    for ev in query.order_by(KitchenEvent.created_at).all():
+        writer.writerow([
+            ev.created_at.strftime("%Y-%m-%d %H:%M:%S") if ev.created_at else "",
+            ev.camera_id,
+            ev.class_name,
+            "Levantado" if ev.event_type == "salida" else "Devuelto",
+            ev.zone,
+            ev.time_s,
+            ev.snapshot_file or "",
+        ])
+    name = f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}.csv"
+    # BOM UTF-8 para que Excel muestre bien los acentos
+    return Response(content="\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.get("/api/metrics/hourly")

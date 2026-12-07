@@ -21,3 +21,6 @@
 *.mov binary
 *.mkv binary
 *.zip binary
+
+# Scripts de PowerShell: CRLF (Windows PowerShell 5.1)
+*.ps1 text eol=crlf
