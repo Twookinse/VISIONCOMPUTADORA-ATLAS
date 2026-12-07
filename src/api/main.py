@@ -458,17 +458,19 @@ def export_events_csv(
     date: Optional[str] = Query(None, description="Jornada YYYY-MM-DD"),
     shift: Optional[str] = Query(None),
     class_name: Optional[str] = Query(None),
+    include_demo: bool = Query(False, description="Incluir pruebas con videos grabados"),
     db: Session = Depends(get_db),
 ):
     """Descarga los eventos del filtro en CSV (se abre directo en Excel)."""
     try:
         query = apply_event_filters(db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
-                                    class_name=class_name)
+                                    class_name=class_name, include_demo=include_demo)
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")  # ";" para Excel en espanol
-    writer.writerow(["Fecha y hora", "Camara", "Objeto", "Movimiento", "Zona", "Segundo del video", "Foto"])
+    writer.writerow(["Fecha y hora", "Camara", "Objeto", "Movimiento", "Zona", "Segundo del video", "Foto",
+                     "Origen"])
     for ev in query.order_by(KitchenEvent.created_at).all():
         writer.writerow([
             ev.created_at.strftime("%Y-%m-%d %H:%M:%S") if ev.created_at else "",
@@ -478,6 +480,7 @@ def export_events_csv(
             ev.zone,
             ev.time_s,
             ev.snapshot_file or "",
+            "Prueba con video" if ev.mode in ("demo", "prueba") else "Camara en vivo" if ev.mode == "live" else "Video analizado",
         ])
     name = f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}.csv"
     # BOM UTF-8 para que Excel muestre bien los acentos

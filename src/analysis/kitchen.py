@@ -215,12 +215,13 @@ class KitchenAnalyzer:
             if not self.monitor_all_movable and clean_name not in self.jar_classes:
                 continue
             # Punto de apoyo: centro de la base inferior del objeto
-            x1, _, x2, y2 = box.xyxy[0].tolist()
+            x1, y1, x2, y2 = box.xyxy[0].tolist()
             detections.append({
                 "track_id": int(box.id[0]),
                 "class_name": clean_name,
                 "cx": (x1 + x2) / 2,
                 "cy": y2,
+                "h": y2 - y1,  # altura: permite detectar que se levanto aunque siga sobre la mesa
             })
 
         new_events = self.engine.update(detections, frame_idx, fps, width, height)

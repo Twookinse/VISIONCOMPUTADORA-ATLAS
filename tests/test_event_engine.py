@@ -191,3 +191,63 @@ if __name__ == "__main__":
     for test in tests:
         test()
         print(f"OK  {test.__name__}")
+
+
+# ---------------------------------------------------------------------
+# Elevacion: levantar una jarra SIN que su base salga del poligono de la mesa
+# ---------------------------------------------------------------------
+JAR_H = 80  # altura de la caja de la jarra en pixeles
+
+
+def run_h(positions, zones=None, fps=FPS, **options):
+    """positions: lista de (x, y_base) por frame de un objeto con ID 1 y altura JAR_H (o None = no visible)."""
+    engine = ZoneEventEngine(zones or [mesa_izq], min_frames=3, **options)
+    out = []
+    for i, pos in enumerate(positions):
+        dets = [] if pos is None else [{"track_id": 1, "class_name": "Jarra", "cx": pos[0], "cy": pos[1], "h": JAR_H}]
+        out += [(e.zone, e.event_type, round(e.time_s, 1)) for e in engine.update(dets, i, fps, BW, BH)]
+    return out
+
+
+def test_levantar_sobre_la_mesa_cuenta_aunque_no_salga_del_poligono():
+    # En reposo en y=800, sube a y=720 (80 px = 1 altura) sin salir de la mesa (y>=500), vuelve
+    frames = [(300, 800)] * 30 + [(300, 720)] * 30 + [(300, 800)] * 30
+    events = run_h(frames)
+    assert [e[:2] for e in events] == [("mesa", "salida"), ("mesa", "entrada")]
+    # Sin la altura (comportamiento anterior) no se contaba nada
+    engine = ZoneEventEngine([mesa_izq], min_frames=3)
+    plain = [e for i, (x, y) in enumerate(frames)
+             for e in engine.update([{"track_id": 1, "class_name": "Jarra", "cx": x, "cy": y}], i, FPS, BW, BH)]
+    assert plain == []
+
+
+def test_temblor_vertical_no_cuenta():
+    jitter = [800, 790, 806, 785, 798, 812, 788] * 15  # +-15 px (menos de media altura)
+    assert run_h([(300, y) for y in jitter]) == []
+
+
+def test_deslizar_por_la_mesa_no_cuenta():
+    # Se arrastra 200 px hacia un costado sobre la mesa (sin subir)
+    frames = [(300, 800)] * 20 + [(300 + 10 * i, 800 + (i % 2)) for i in range(20)] + [(500, 800)] * 40
+    assert run_h(frames) == []
+
+
+def test_levantar_y_dejar_en_otro_lugar_de_la_mesa():
+    # Se levanta y se apoya mas atras (mas arriba en la imagen): cuenta cuando queda quieta 2 s
+    frames = [(300, 800)] * 30 + [(300, 700)] * 20 + [(350, 680)] * 90
+    events = run_h(frames)
+    assert [e[:2] for e in events] == [("mesa", "salida"), ("mesa", "entrada")]
+    assert events[1][2] >= 50 / FPS + 2.0 - 0.2  # la entrada llega tras ~2 s quieta
+
+
+def test_sostenida_en_el_aire_un_momento_no_es_devuelta():
+    # Levantada y quieta en el aire 1 s (menos que rest_seconds) y luego se la llevan fuera
+    frames = [(300, 800)] * 30 + [(300, 700)] * 30 + [(300, 300)] * 30
+    events = run_h(frames)
+    assert [e[:2] for e in events] == [("mesa", "salida")]
+
+
+def test_jarra_llevada_a_otra_zona_se_apoya_alli():
+    frames = [(200, 800)] * 30 + [(200, 700)] * 10 + [(500, 400)] * 10 + [(800, 820)] * 80
+    events = run_h(frames, zones=[mesa_izq, lavado])
+    assert [e[:2] for e in events] == [("mesa", "salida"), ("lavado", "entrada")]

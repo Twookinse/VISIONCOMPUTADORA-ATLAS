@@ -58,6 +58,10 @@ export default function App() {
   const [dateFilter, setDateFilter] = useState('')
   const [shiftFilter, setShiftFilter] = useState('todos')
   const [classFilter, setClassFilter] = useState('')
+  // Incluir en el registro las reproducciones de videos grabados (modo demo/prueba).
+  // Se activa solo si ninguna camara tiene RTSP (PC de pruebas o presentacion).
+  const [includeDemo, setIncludeDemo] = useState(false)
+  const includeDemoDecided = useRef(false)
 
   // Numero de la ultima consulta de metricas: descarta respuestas viejas que
   // lleguen tarde (ej. si se cambia un filtro mientras otra consulta esta en camino)
@@ -72,6 +76,7 @@ export default function App() {
       if (dateFilter) params.set('date', dateFilter)
       if (shiftFilter && shiftFilter !== 'todos') params.set('shift', shiftFilter)
       if (classFilter) params.set('class_name', classFilter)
+      if (includeDemo) params.set('include_demo', 'true')
 
       const [evRes, hrRes] = await Promise.all([
         fetch(`${API_BASE}/api/events?${params.toString()}`),
@@ -94,7 +99,7 @@ export default function App() {
     } finally {
       setLoading(false)
     }
-  }, [cameraFilter, dateFilter, shiftFilter, classFilter])
+  }, [cameraFilter, dateFilter, shiftFilter, classFilter, includeDemo])
 
   // Estado del monitor en vivo y del analisis en segundo plano (cambia seguido)
   const fetchStatus = useCallback(async () => {
@@ -154,6 +159,12 @@ export default function App() {
     fetchStatus()
     fetchCatalog()
   }, [fetchMetrics, fetchStatus, fetchCatalog])
+
+  useEffect(() => {
+    if (includeDemoDecided.current || cameras.length === 0) return
+    includeDemoDecided.current = true
+    if (!cameras.some((c) => c.rtsp_url)) setIncludeDemo(true)
+  }, [cameras])
 
   // Sincronizar borrador RTSP y video sugerido cuando cambia la camara activa
   useEffect(() => {
@@ -870,6 +881,17 @@ export default function App() {
           </select>
         </div>
 
+        <div className="filter-group">
+          <label>Origen</label>
+          <label
+            className="checkbox-label"
+            title="Muestra tambien lo detectado al reproducir videos grabados (Probar con video). No son conteos reales del local."
+          >
+            <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
+            Incluir pruebas con video
+          </label>
+        </div>
+
         <button className="btn-secondary" onClick={fetchData}>
           Refrescar
         </button>
@@ -883,6 +905,7 @@ export default function App() {
                 date: dateFilter,
                 shift: shiftFilter !== 'todos' ? shiftFilter : '',
                 class_name: classFilter,
+                include_demo: includeDemo ? 'true' : '',
               }).filter(([, v]) => v)
             )
           ).toString()}`}
@@ -1122,6 +1145,11 @@ export default function App() {
                     </td>
                     <td>
                       <strong>{ev.class_name}</strong>
+                      {(ev.modo === 'demo' || ev.modo === 'prueba') && (
+                        <span className="demo-chip" title="Detectado en una prueba con video grabado">
+                          PRUEBA
+                        </span>
+                      )}
                     </td>
                     <td>#{ev.track_id}</td>
                     <td>

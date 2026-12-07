@@ -108,5 +108,5 @@ def test_exportar_csv(tmp_path):
     text = res.content.decode("utf-8-sig")
     lines = text.strip().splitlines()
     assert lines[0].startswith("Fecha y hora;Camara;Objeto")
-    assert lines[1] == "2026-11-22 21:30:05;cocina_1;Jarra;Levantado;Mesa de Centro;5.0;foto.jpg"
+    assert lines[1] == "2026-11-22 21:30:05;cocina_1;Jarra;Levantado;Mesa de Centro;5.0;foto.jpg;Video analizado"
     assert lines[2].split(";")[3] == "Devuelto"

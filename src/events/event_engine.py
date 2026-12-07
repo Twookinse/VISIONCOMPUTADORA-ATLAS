@@ -29,12 +29,20 @@ Reglas:
 5. Memoria acotada. Los objetos que no se ven por mas de lost_seconds se
    olvidan, para que una sesion en vivo de muchas horas no acumule estado.
 
+6. Elevacion (si la deteccion trae la altura "h" de la caja). La camara ve en
+   2D: una jarra levantada SOBRE la mesa sigue "dentro" del poligono de la mesa.
+   Por eso tambien se cuenta "salida" cuando la base del objeto sube por encima
+   de su posicion de reposo mas de lift_ratio veces su altura. Mientras esta en
+   el aire sobre una zona, se considera apoyado ("entrada") cuando vuelve a
+   bajar a su altura original o cuando queda quieto rest_seconds.
+
 Un objeto que pasa directamente de una zona a otra (ej. de la mesa al lavado)
 genera "salida" de la primera y "entrada" a la segunda: fue levantado de un
 lugar y dejado en otro.
 """
 
 import math
+from collections import deque
 from dataclasses import dataclass, asdict
 
 import cv2
@@ -62,7 +70,7 @@ class _TrackState:
     """Estado interno de un objeto rastreado."""
 
     __slots__ = ("track_id", "class_name", "confirmed", "candidate", "count",
-                 "last_seen_s", "last_xy")
+                 "last_seen_s", "last_xy", "anchor_y", "anchor_h", "lift_zone", "history")
 
     def __init__(self, track_id, class_name, now_s, xy):
         self.track_id = track_id
@@ -72,6 +80,10 @@ class _TrackState:
         self.count = 0              # Frames seguidos observando el candidato
         self.last_seen_s = now_s
         self.last_xy = xy
+        self.anchor_y = None        # Altura (y de la base) en reposo dentro de su zona
+        self.anchor_h = None        # Altura de la caja en reposo
+        self.lift_zone = None       # Zona de la que se levanto (para saber si volvio)
+        self.history = deque()      # (t, x, y) recientes, para saber si quedo quieto
 
 
 class ZoneEventEngine:
@@ -90,12 +102,16 @@ class ZoneEventEngine:
     """
 
     def __init__(self, zones, min_frames=3, margin_ratio=0.01,
-                 lost_seconds=6.0, reid_max_dist_ratio=0.15):
+                 lost_seconds=6.0, reid_max_dist_ratio=0.15,
+                 lift_ratio=0.5, rest_seconds=2.0, still_ratio=0.2):
         self.zones = list(zones)
         self.min_frames = max(1, int(min_frames))
         self.margin_ratio = margin_ratio
         self.lost_seconds = lost_seconds
         self.reid_max_dist_ratio = reid_max_dist_ratio
+        self.lift_ratio = lift_ratio        # Subida (en alturas del objeto) para contar "levantado"
+        self.rest_seconds = rest_seconds    # Segundos quieto para considerarlo apoyado
+        self.still_ratio = still_ratio      # Movimiento maximo (en alturas) para considerarlo quieto
         self._tracks = {}            # track_id -> _TrackState
         self._polygons = {}          # (ancho, alto) -> {zona: poligono en pixeles}
 
@@ -146,6 +162,43 @@ class ZoneEventEngine:
         best.candidate, best.count = _UNKNOWN, 0
         return best
 
+    # -----------------------------------------------------------------
+    # Elevacion
+    # -----------------------------------------------------------------
+    def _is_still(self, state, now_s, h):
+        """True si el objeto casi no se movio en los ultimos rest_seconds."""
+        hist = state.history
+        if not hist or now_s - hist[0][0] < self.rest_seconds:
+            return False
+        _, x, y = hist[-1]
+        limit = max(4.0, self.still_ratio * h)
+        return all(math.dist((x, y), (hx, hy)) <= limit
+                   for t, hx, hy in hist if now_s - t <= self.rest_seconds)
+
+    def _apply_elevation(self, state, base_loc, cy, h, now_s):
+        """Ajusta la ubicacion segun la altura: levantado sobre la zona = OUTSIDE."""
+        if self.lift_ratio is None or not h or h <= 0:
+            return base_loc
+        if isinstance(state.confirmed, str):
+            # Apoyado en una zona: se levanta si la base sube mas de lift_ratio alturas
+            if state.anchor_y is None:
+                state.anchor_y, state.anchor_h = cy, h
+            rise = state.anchor_y - cy
+            if base_loc == state.confirmed and rise > self.lift_ratio * state.anchor_h:
+                return OUTSIDE
+            if base_loc == state.confirmed and rise < 0.25 * state.anchor_h:
+                # Seguir pequenos ajustes (temblor de la caja, empujones) sin contar nada
+                state.anchor_y = 0.8 * state.anchor_y + 0.2 * cy
+                state.anchor_h = 0.8 * state.anchor_h + 0.2 * h
+            return base_loc
+        if state.confirmed is OUTSIDE and base_loc is not OUTSIDE:
+            # En el aire sobre una zona: se apoya si vuelve a su altura original o queda quieto
+            back_down = (base_loc == state.lift_zone and state.anchor_y is not None
+                         and cy >= state.anchor_y - 0.5 * self.lift_ratio * state.anchor_h)
+            if not (back_down or self._is_still(state, now_s, h)):
+                return OUTSIDE
+        return base_loc
+
     def _forget_old_tracks(self, now_s):
         stale = [tid for tid, s in self._tracks.items() if now_s - s.last_seen_s > self.lost_seconds]
         for tid in stale:
@@ -164,7 +217,8 @@ class ZoneEventEngine:
 
         Args:
             detections: Lista de dicts con track_id, class_name, cx, cy
-                (cx, cy = punto de apoyo del objeto en pixeles).
+                (cx, cy = punto de apoyo del objeto en pixeles) y opcionalmente
+                h (altura de la caja en pixeles, activa la deteccion por elevacion).
             frame_idx: Numero de frame actual.
             fps: FPS del video, para calcular el tiempo del evento.
             width, height: Tamano del frame en pixeles.
@@ -192,7 +246,14 @@ class ZoneEventEngine:
                 self._tracks[track_id] = state
 
             reference = state.candidate if state.candidate is not _UNKNOWN else state.confirmed
-            location = self._locate(xy[0], xy[1], reference, polygons, margin)
+            if isinstance(reference, str) is False and isinstance(state.confirmed, str):
+                reference = state.confirmed  # levantado sobre su zona: sigue "sobre" esa zona
+            base_loc = self._locate(xy[0], xy[1], reference, polygons, margin)
+            h = float(det.get("h") or 0)
+            state.history.append((now_s, xy[0], xy[1]))
+            while state.history and now_s - state.history[0][0] > self.rest_seconds * 1.5:
+                state.history.popleft()
+            location = self._apply_elevation(state, base_loc, xy[1], h, now_s)
             state.last_seen_s, state.last_xy = now_s, xy
 
             # Histeresis temporal: contar frames seguidos con la misma ubicacion
@@ -205,6 +266,10 @@ class ZoneEventEngine:
 
             previous = state.confirmed
             state.confirmed = location
+            if location is OUTSIDE:
+                state.lift_zone = previous if isinstance(previous, str) else None
+            elif h > 0:
+                state.anchor_y, state.anchor_h = xy[1], h  # nueva posicion de reposo
             if previous is _UNKNOWN:
                 continue  # Primera confirmacion: es el estado inicial, no un evento
 
