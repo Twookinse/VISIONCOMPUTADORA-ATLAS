@@ -13,6 +13,7 @@ Los videos grabados NO usan este lector: se leen frame a frame para no perder
 ningun evento del conteo.
 """
 
+import logging
 import os
 import threading
 import time
@@ -30,6 +31,8 @@ STATE_CONNECTING = "conectando"
 STATE_LIVE = "en_vivo"
 STATE_RECONNECTING = "reconectando"
 STATE_STOPPED = "detenido"
+
+logger = logging.getLogger("nex.camaras")
 
 
 def is_live_source(source):
@@ -157,6 +160,8 @@ class LiveFrameReader:
                 if cap is None:
                     cap = self._open()
                     if cap is None:
+                        if attempt in (0, 5) or attempt % 30 == 0:  # no llenar el log en cortes largos
+                            logger.warning("%s", self.error)
                         self.state = STATE_RECONNECTING if (self.reconnects or attempt) else STATE_CONNECTING
                         self._wait_before_retry(attempt)
                         attempt += 1
@@ -171,6 +176,8 @@ class LiveFrameReader:
                         self._cond.notify_all()
                     if frame.shape[1] and frame.shape[0]:
                         self.height, self.width = frame.shape[:2]
+                    if self.state != STATE_LIVE:
+                        logger.info("Camara conectada: %s", self.public_source)
                     self.state = STATE_LIVE
                     self.error = None
                     attempt = 0
@@ -184,6 +191,7 @@ class LiveFrameReader:
                     self.reconnects += 1
                     self.state = STATE_RECONNECTING
                     self.error = f"Se perdio la senal de {self.public_source}; reconectando..."
+                    logger.warning("Se perdio la senal de %s (reconexion #%s)", self.public_source, self.reconnects)
                 else:
                     self._stop.wait(0.02)
         finally:

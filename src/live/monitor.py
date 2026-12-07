@@ -13,6 +13,7 @@ Los videos grabados se leen frame a frame.
 """
 
 import itertools
+import logging
 import threading
 import time
 from datetime import datetime
@@ -41,6 +42,8 @@ VIEW_MODES = ("limpia", "solo_jarras", "tecnica")
 VIEW_LABELS = {"limpia": "VISTA LIMPIA", "solo_jarras": "SOLO JARRAS", "tecnica": "VISTA TECNICA"}
 TRACKER_CONFIG = "config/trackers/bytetrack_cocina.yaml"
 STREAM_MAX_WIDTH = 960
+
+logger = logging.getLogger("nex.camaras")
 
 
 class LiveSession:
@@ -269,6 +272,7 @@ class LiveMonitor:
                 self._loop_file(session, cap, fps, tracker, analyzer, run_id, run_mode)
         except Exception as exc:  # noqa: BLE001 - se informa en el Dashboard
             session.error = mask_text(str(exc), session.source)
+            logger.error("Error en la camara %s: %s", session.camera_id, session.error)
         finally:
             if reader is not None:
                 reader.stop()

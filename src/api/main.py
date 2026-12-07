@@ -760,6 +760,21 @@ if (DASHBOARD_DIST / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(DASHBOARD_DIST / "assets")), name="assets")
 
 
+# Archivos sueltos de la raiz del Dashboard (icono, manifest de la app, guia de uso)
+DASHBOARD_ROOT_FILES = {"favicon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "guia.html"}
+
+
+@app.get("/{filename}", include_in_schema=False)
+def dashboard_root_file(filename: str):
+    """Sirve los archivos de dashboard/dist/ que van en la raiz (no las rutas de la API)."""
+    safe = Path(filename).name
+    path = DASHBOARD_DIST / safe
+    if safe not in DASHBOARD_ROOT_FILES or not path.is_file():
+        raise HTTPException(status_code=404, detail="No encontrado")
+    media = "application/manifest+json" if safe.endswith(".webmanifest") else None
+    return FileResponse(str(path), media_type=media)
+
+
 @app.get("/")
 def serve_dashboard_or_status():
     """Sirve el Dashboard React si esta compilado, o el JSON de estado de la API."""
