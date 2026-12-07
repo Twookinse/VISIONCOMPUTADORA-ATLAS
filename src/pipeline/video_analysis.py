@@ -209,7 +209,8 @@ def build_report(request, analyzer, progress, fps, elapsed_s, cancelled, start_f
     start = request.video_start or datetime.now()
     if request.is_live:
         mode = MODE_LIVE
-    elif request.is_partial:
+    elif request.is_partial or cancelled:
+        # Un tramo o un analisis detenido a la mitad no reemplaza el analisis completo del video
         mode = MODE_TEST
     else:
         mode = MODE_VIDEO
@@ -230,6 +231,13 @@ def build_report(request, analyzer, progress, fps, elapsed_s, cancelled, start_f
         "source_key": None if request.is_live else compute_source_key(PROJECT_ROOT / request.source),
         **analyzer.summary(),
     }
+
+
+def report_file_name(request, report):
+    """Nombre del reporte: un analisis detenido a la mitad no sobrescribe el del video completo."""
+    if report.get("cancelado") and not request.is_live:
+        return f"{request.report_name}_detenido"
+    return request.report_name
 
 
 def save_report(report, output_dir, report_name):

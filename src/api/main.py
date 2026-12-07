@@ -15,6 +15,7 @@ Incluye:
 
 import asyncio
 import json
+import logging
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -42,7 +43,8 @@ from src.db.queries import (
 )
 from src.utils.video_meta import resolve_video_start
 from src.events.zones import load_zones
-from src.live.monitor import LiveMonitor
+from src.live.capture import is_live_source
+from src.live.pool import DEMO_KEY, CameraMonitorPool
 from src.pipeline.jobs import JobBusyError, VideoAnalysisJobs
 from src.pipeline.video_analysis import AnalysisRequest
 from src.analysis.kitchen import (
@@ -54,6 +56,7 @@ from src.config.cameras import (
     get_cameras,
     get_camera_by_id,
     get_default_model,
+    load_cameras_config,
     update_camera_rtsp,
     detect_camera_for_source,
     public_camera,
@@ -162,7 +165,11 @@ def _parse_video_start_or_400(source: str, video_start: Optional[str]):
     return start_dt, estimated
 
 
-live_monitor = LiveMonitor(snapshots_dir=SNAPSHOTS_DIR)
+logger = logging.getLogger("nex.api")
+
+# Un monitor por camara (cuentan en paralelo) mas uno para demos con videos grabados
+live_monitors = CameraMonitorPool(snapshots_dir=SNAPSHOTS_DIR)
+DEFAULT_MAX_FPS = 4.0  # Imagenes analizadas por segundo y por camara (pensado para CPU)
 pipeline_job = VideoAnalysisJobs(snapshots_dir=SNAPSHOTS_DIR, output_dir=OUTPUT_DIR)
 
 
@@ -186,11 +193,56 @@ def seed_existing_reports_if_empty():
             pass
 
 
+def max_fps_per_camera():
+    """Limite de FPS por camara ("max_fps_por_camara" en config/cameras.json)."""
+    try:
+        value = float(load_cameras_config().get("max_fps_por_camara", DEFAULT_MAX_FPS))
+    except (TypeError, ValueError):
+        value = DEFAULT_MAX_FPS
+    return value if value > 0 else None
+
+
+def start_camera(camera_id: str, source: Optional[str] = None, model: Optional[str] = None,
+                 zones: Optional[str] = None, confidence: float = 0.25,
+                 view_mode: Optional[str] = None, show_zones: Optional[bool] = None):
+    """Valida y arranca el monitor de una camara (o la demo si la fuente es un video grabado)."""
+    cam_id, src, zones_rel, model_rel, _ = _validate_inputs(camera_id, source, zones, model, allow_stream=True)
+    key = cam_id if is_live_source(src) else DEMO_KEY
+    live_monitors.start(
+        key, source=src, camera_id=cam_id, model=model_rel, zones=zones_rel, confidence=confidence,
+        view_mode=view_mode, show_zones=show_zones,
+        max_fps=max_fps_per_camera() if key != DEMO_KEY else None,
+    )
+    return key
+
+
+def autostart_cameras():
+    """Arranca el conteo de todas las camaras activas que tienen enlace RTSP.
+
+    Se desactiva con "monitoreo_automatico": false en config/cameras.json.
+    """
+    if not load_cameras_config().get("monitoreo_automatico", True):
+        return []
+    started = []
+    for cam in get_cameras():
+        if not cam.get("activa", True) or not (cam.get("rtsp_url") or "").strip():
+            continue
+        try:
+            start_camera(cam["id"])
+            started.append(cam["id"])
+            logger.info("Monitoreo automatico iniciado: %s", cam["id"])
+        except Exception as exc:  # noqa: BLE001 - una camara mal configurada no debe frenar a las demas
+            detail = getattr(exc, "detail", str(exc))
+            logger.error("No se pudo iniciar la camara %s: %s", cam["id"], detail)
+    return started
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     seed_existing_reports_if_empty()
+    autostart_cameras()
     yield
-    live_monitor.stop()
+    live_monitors.stop_all()
     pipeline_job.cancel()
 
 
@@ -230,6 +282,11 @@ class PipelineRunRequest(BaseModel):
     video_start: Optional[str] = None  # Hora real de inicio de la grabacion (YYYY-MM-DDTHH:MM)
 
 
+class LiveStopRequest(BaseModel):
+    camera_id: Optional[str] = None  # cocina_1, cocina_2, almacen o "demo" (None = la que se esta viendo)
+    todas: bool = False
+
+
 class LiveStartRequest(BaseModel):
     source: Optional[str] = None
     camera_id: Optional[str] = "cocina_1"
@@ -256,7 +313,7 @@ def api_status():
         "estado": "activo",
         "version": "0.6.0",
         "documentacion_swagger": "/docs",
-        "monitoreo_en_vivo": live_monitor.status(),
+        "monitoreo_en_vivo": live_monitors.status_all(),
         "analisis_video": pipeline_job.status(),
     }
 
@@ -492,7 +549,6 @@ def list_cameras(db: Session = Depends(get_db)):
     default_model = get_default_model()
     model_label = Path(default_model).name if (PROJECT_ROOT / default_model).is_file() \
         else f"{Path(default_model).name} (no encontrado)"
-    live_info = live_monitor.status()
     result = []
 
     for cam in cams_cfg:
@@ -506,15 +562,21 @@ def list_cameras(db: Session = Depends(get_db)):
             .first()
         )
         events_count = db.query(KitchenEvent).filter(KitchenEvent.camera_id == cam_id).count()
-        is_this_live = live_info["activo"] and live_info["camera_id"] == cam_id
+        live_info = live_monitors.status(cam_id)
+        is_this_live = live_info["activo"]
         rtsp_url = (cam.get("rtsp_url") or "").strip()
+        if is_this_live:
+            estado = "reconectando" if live_info["conexion"] in ("reconectando", "conectando") else "en_vivo"
+        else:
+            estado = "rtsp_listo" if rtsp_url else "modo_video"
 
         result.append({
             "id": cam_id,
             "nombre": cam["nombre"],
             "ubicacion": cam.get("ubicacion", ""),
-            "estado": "en_vivo" if is_this_live else ("rtsp_listo" if rtsp_url else "modo_video"),
-            "resolucion": live_info["resolucion"] if is_this_live else cam.get("resolucion_esperada", "720p"),
+            "estado": estado,
+            "monitoreo": live_info,
+            "resolucion": live_info.get("resolucion") if is_this_live else cam.get("resolucion_esperada", "720p"),
             "zones_file": cam["zones_file"],
             "zonas_lista": [z.name for z in loaded_zones],
             "zona_roi": f"{len(loaded_zones)} zonas configuradas" if loaded_zones else "Sin configurar",
@@ -561,49 +623,51 @@ def get_event_snapshot(filename: str):
 
 @app.post("/api/live/start")
 def start_live_monitoring(req: LiveStartRequest):
-    """Inicia el monitoreo/reproduccion con marcas para una camara de Nex."""
-    cam_id, source, zones, model, _ = _validate_inputs(
-        req.camera_id, req.source, req.zones, req.model, allow_stream=True
-    )
-    live_monitor.start(
-        source=source,
-        camera_id=cam_id,
-        model=model,
-        zones=zones,
-        confidence=req.confidence,
-        view_mode=req.view_mode,
-        show_zones=req.show_zones,
-    )
-    return {"mensaje": "Monitoreo en tiempo real iniciado", "estado": live_monitor.status()}
+    """Inicia el conteo en vivo de una camara, o una demo con un video grabado.
+
+    Cada camara tiene su propio monitor: iniciar una no detiene las demas, y una
+    demo con video grabado no interrumpe el conteo en vivo.
+    """
+    key = start_camera(req.camera_id, req.source, req.model, req.zones, req.confidence,
+                       req.view_mode, req.show_zones)
+    return {"mensaje": "Monitoreo en tiempo real iniciado", "clave": key, "estado": live_monitors.status_all()}
 
 
 @app.post("/api/live/display")
 def update_live_display(req: LiveDisplayRequest):
     """Cambia en caliente el modo visual (limpia/solo_jarras/tecnica) y visibilidad de zonas."""
-    live_monitor.set_display(view_mode=req.view_mode, show_zones=req.show_zones)
-    return {"mensaje": "Modo visual actualizado", "estado": live_monitor.status()}
+    live_monitors.set_display(view_mode=req.view_mode, show_zones=req.show_zones)
+    return {"mensaje": "Modo visual actualizado", "estado": live_monitors.status_all()}
 
 
 @app.post("/api/live/stop")
-def stop_live_monitoring():
-    """Detiene el monitoreo en tiempo real."""
-    live_monitor.stop()
-    return {"mensaje": "Monitoreo en tiempo real detenido", "estado": live_monitor.status()}
+def stop_live_monitoring(req: Optional[LiveStopRequest] = None):
+    """Detiene el conteo de una camara (o la demo). Con "todas": true detiene todo."""
+    req = req or LiveStopRequest()
+    if req.todas:
+        live_monitors.stop_all()
+    else:
+        key = req.camera_id or live_monitors.focus
+        if key:
+            live_monitors.stop(key)
+    return {"mensaje": "Monitoreo detenido", "estado": live_monitors.status_all()}
 
 
 @app.get("/api/live/status")
 def get_live_status():
-    """Devuelve el estado actual del monitor en tiempo real."""
-    return live_monitor.status()
+    """Estado de todos los monitores ("monitores") y del que se esta viendo (campos de primer nivel)."""
+    return live_monitors.status_all()
 
 
 @app.get("/api/live/stream")
-async def stream_live_video():
-    """Transmite el video procesado en tiempo real (MJPEG) sin bloquear hilos."""
+async def stream_live_video(camera_id: Optional[str] = Query(None, description="cocina_1, cocina_2, almacen o demo")):
+    """Transmite el video procesado de una camara (MJPEG) sin bloquear hilos."""
+    key = camera_id or live_monitors.focus
+
     async def generate():
         last_sent, last_time = None, 0.0
-        while live_monitor.running:
-            frame_bytes = live_monitor.latest_jpeg
+        while live_monitors.is_running(key):
+            frame_bytes = live_monitors.latest_jpeg(key)
             now = time.monotonic()
             # Enviar solo frames nuevos (o repetir 1 vez por segundo para mantener la conexion)
             if frame_bytes and (frame_bytes is not last_sent or now - last_time > 1.0):
@@ -679,7 +743,7 @@ async def websocket_events(websocket: WebSocket):
                         "type": "sync",
                         "total_events": total_events,
                         "latest_event": latest.to_dict() if latest else None,
-                        "live": live_monitor.status(),
+                        "live": live_monitors.status_all(),
                         "timestamp": datetime.now().isoformat(),
                     })
             finally:

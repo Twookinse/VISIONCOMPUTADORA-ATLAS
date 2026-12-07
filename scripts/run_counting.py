@@ -29,6 +29,7 @@ from src.pipeline.video_analysis import (
     AnalysisError,
     AnalysisRequest,
     analyze_video,
+    report_file_name,
     save_report,
 )
 from src.utils.video_meta import resolve_video_start
@@ -191,7 +192,7 @@ def main():
     finally:
         output.close()
 
-    report_path, run_id = save_report(report, output_dir, request.report_name)
+    report_path, run_id = save_report(report, output_dir, report_file_name(request, report))
 
     print()
     if report["cancelado"]:

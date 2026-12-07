@@ -16,7 +16,7 @@ from datetime import datetime
 import cv2
 
 from src.detection.tracker import Tracker
-from src.pipeline.video_analysis import AnalysisProgress, analyze_video, save_report
+from src.pipeline.video_analysis import AnalysisProgress, analyze_video, report_file_name, save_report
 from src.utils.security import mask_text
 
 
@@ -128,7 +128,7 @@ class VideoAnalysisJobs:
                 on_progress=on_progress,
                 should_cancel=job.cancel_event.is_set,
             )
-            job.report_path, job.run_id = self.save_fn(report, self.output_dir, job.request.report_name)
+            job.report_path, job.run_id = self.save_fn(report, self.output_dir, report_file_name(job.request, report))
             job.report = report
         except Exception as exc:  # noqa: BLE001 - se informa en el Dashboard
             job.error = mask_text(str(exc), job.request.source)

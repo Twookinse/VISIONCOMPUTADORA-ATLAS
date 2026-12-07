@@ -225,7 +225,7 @@ def test_api_pipeline_rechaza_rutas_peligrosas(payload, local_client):
 def test_api_live_rechaza_modelo_fuera_de_models(local_client):
     res = local_client.post("/api/live/start", json={"source": "0", "model": "videos/malicioso.pt"})
     assert res.status_code == 400
-    assert api.live_monitor.running is False
+    assert api.live_monitors.running_keys() == []
 
 
 def test_api_upload_rechaza_no_videos(local_client):

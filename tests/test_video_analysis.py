@@ -231,6 +231,7 @@ def test_un_solo_analisis_a_la_vez(tmp_path):
     jobs.cancel()
     assert jobs.current.done.wait(5)
     assert jobs.current.report["cancelado"] is True
+    assert jobs.current.report["modo"] == "prueba"
 
 
 def test_inicios_simultaneos_solo_uno_gana(tmp_path):
@@ -376,3 +377,15 @@ def test_tramo_no_reemplaza_el_analisis_completo(tmp_path):
     finally:
         db.close()
     assert modes == ["prueba", "video"]  # antes el tramo borraba el analisis completo
+
+
+def test_analisis_detenido_no_reemplaza_el_completo(tmp_path):
+    from src.pipeline.video_analysis import report_file_name
+
+    video = FakeVideo(frames=1000)
+    req = request()
+    report = run(video, req=req, tmp_path=tmp_path, should_cancel=lambda: video.read_count >= 100)
+    assert report["cancelado"] and report["modo"] == "prueba"
+    assert report_file_name(req, report) == "COCINA 1 VIDEO 2_detenido"
+    full = run(FakeVideo(), req=req, tmp_path=tmp_path)
+    assert report_file_name(req, full) == "COCINA 1 VIDEO 2"

@@ -48,7 +48,7 @@ class LiveSession:
 
     _ids = itertools.count(1)
 
-    def __init__(self, camera_id, source, model, zones_file, confidence):
+    def __init__(self, camera_id, source, model, zones_file, confidence, max_fps=None):
         self.id = next(self._ids)
         self.camera_id = camera_id
         self.source = source                       # Fuente real (puede tener la clave RTSP)
@@ -56,6 +56,7 @@ class LiveSession:
         self.model = model
         self.zones_file = zones_file
         self.confidence = confidence
+        self.max_fps = max_fps if (max_fps and max_fps > 0) else None
         self.is_live = is_live_source(source)
         # Identifica las fotos de evidencia de esta sesion (no se mezclan entre videos/dias)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -155,12 +156,18 @@ class LiveMonitor:
         if show_zones is not None:
             self.show_zones = bool(show_zones)
 
-    def start(self, source, camera_id, model, zones, confidence=0.25, view_mode=None, show_zones=None):
-        """Inicia una sesion nueva (detiene la anterior). Las rutas ya deben estar validadas."""
+    def start(self, source, camera_id, model, zones, confidence=0.25, view_mode=None, show_zones=None,
+              max_fps=None):
+        """Inicia una sesion nueva (detiene la anterior). Las rutas ya deben estar validadas.
+
+        Args:
+            max_fps: Maximo de imagenes analizadas por segundo en camaras en vivo
+                (limita el uso de CPU cuando se monitorean varias camaras a la vez).
+        """
         with self._control_lock:
             self._stop_locked()
             self.set_display(view_mode=view_mode, show_zones=show_zones)
-            session = LiveSession(camera_id, source, model, zones, confidence)
+            session = LiveSession(camera_id, source, model, zones, confidence, max_fps=max_fps)
             session.publish(_message_frame([
                 f"Cargando camara {camera_id.upper()} y detector YOLO...",
                 f"Fuente: {session.public_source}",
@@ -201,6 +208,8 @@ class LiveMonitor:
             "reconexiones": s.reconnects if s else 0,
             "resolucion": s.resolution if s else "-",
             "fps": round(s.fps_actual, 1) if s else 0.0,
+            "fps_maximo": s.max_fps if s else None,
+            "es_camara": s.is_live if s else False,
             "jarras_levantadas_sesion": s.lifted if s else 0,
             "jarras_devueltas_sesion": s.returned if s else 0,
             "objetos_levantados_sesion": s.total_lifted if s else 0,
@@ -305,8 +314,14 @@ class LiveMonitor:
             frame_idx = int(elapsed * fps)
             inferred += 1
             session.fps_actual = inferred / max(0.1, elapsed)
+            started = time.monotonic()
             self._process_frame(session, frame, frame_idx, fps, tracker, analyzer, run_id, run_mode, hud)
             last_frame = frame
+            if session.max_fps:
+                # Respetar el limite de FPS (el lector sigue entregando siempre el frame mas reciente)
+                remaining = 1.0 / session.max_fps - (time.monotonic() - started)
+                if remaining > 0:
+                    session.stop_event.wait(remaining)
 
     def _loop_file(self, session, cap, fps, tracker, analyzer, run_id, run_mode):
         skip = 3 if fps >= 45 else 1
