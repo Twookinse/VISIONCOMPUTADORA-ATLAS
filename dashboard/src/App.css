@@ -297,6 +297,12 @@ code {
   border: 1px solid #61affe;
 }
 
+.cam-status.warn {
+  background: rgba(252, 161, 48, 0.18);
+  color: #9a5b00;
+  border: 1px solid #fca130;
+}
+
 .muted-sm {
   color: var(--muted);
   font-style: italic;

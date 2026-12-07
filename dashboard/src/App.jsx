@@ -49,6 +49,9 @@ export default function App() {
   const [actionMsg, setActionMsg] = useState('')
   const [lastReport, setLastReport] = useState(null)
   const [streamKey, setStreamKey] = useState(1)
+  // Monitor que se esta mirando (cocina_1, cocina_2, almacen o demo). Cerrar la vista NO detiene el conteo.
+  const [viewKey, setViewKey] = useState(null)
+  const [viewOpen, setViewOpen] = useState(false)
   const fileInputRef = useRef(null)
 
   // Filtros adicionales
@@ -168,7 +171,9 @@ export default function App() {
   }, [fetchMetrics, wsConnected])
 
   // Estado en vivo / analisis: rapido mientras hay algo en curso
-  const busy = jobStatus.activo || liveStatus.activo
+  const monitores = liveStatus.monitores || {}
+  const anyMonitorActive = Object.values(monitores).some((m) => m.activo)
+  const busy = jobStatus.activo || anyMonitorActive
   useEffect(() => {
     fetchStatus()
     const timer = setInterval(fetchStatus, busy ? 1500 : 4000)
@@ -296,26 +301,26 @@ export default function App() {
     }
   }
 
+  const camLabel = (id) => (id === 'demo' ? 'Demo (video grabado)' : CAMERA_LABELS[id] || id)
+
+  const openView = (key) => {
+    setViewKey(key)
+    setViewOpen(true)
+    setStreamKey(Date.now())
+  }
+
+  // Inicia el conteo en vivo de una camara (RTSP/USB) o una demo con un video grabado
   const handleStartLive = async (sourceToUse, camIdOverride = null) => {
     const targetCam = camIdOverride || activeCamId
     const src = (sourceToUse || '').trim()
     if (!src) {
       setActionMsg(
-        `Aun no hay enlace RTSP configurado para ${CAMERA_LABELS[targetCam] || targetCam}. Usa "Reproducir con Marcas" con un video o pega el enlace RTSP cuando estes en el local.`
+        `Aun no hay enlace RTSP configurado para ${camLabel(targetCam)}. Usa "Probar con video" o pega el enlace RTSP cuando estes en el local.`
       )
       return
     }
     setActiveCamId(targetCam)
-    setActionMsg(`Abriendo vista con marcas para ${CAMERA_LABELS[targetCam] || targetCam}: "${src}"...`)
-    setLiveStatus({
-      activo: true,
-      camera_id: targetCam,
-      fuente: src,
-      resolucion: 'Cargando...',
-      view_mode: viewMode,
-      show_zones: showZones,
-    })
-    setStreamKey(Date.now())
+    setActionMsg(`Iniciando ${camLabel(targetCam)}...`)
     try {
       const res = await fetch(`${API_BASE}/api/live/start`, {
         method: 'POST',
@@ -329,28 +334,60 @@ export default function App() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setActionMsg(data.detail || 'No se pudo iniciar la transmision en vivo.')
-        setLiveStatus({ activo: false })
+        setActionMsg(data.detail || 'No se pudo iniciar la camara.')
         return
       }
-      setLiveStatus(data.estado || { activo: true, camera_id: targetCam, fuente: src })
-      setActionMsg(`Transmitiendo con marcas [${CAMERA_LABELS[targetCam] || targetCam}]: ${src}`)
+      if (data.estado) setLiveStatus(data.estado)
+      openView(data.clave || targetCam)
+      setActionMsg(
+        data.clave === 'demo'
+          ? `Reproduciendo grabacion con marcas (no afecta el conteo en vivo): ${src.replace('videos/', '')}`
+          : `${camLabel(targetCam)}: conteo en vivo iniciado.`
+      )
+      fetchCatalog()
     } catch (e) {
-      setActionMsg('No se pudo iniciar la transmision en vivo.')
-      setLiveStatus({ activo: false })
+      setActionMsg('No se pudo iniciar la camara.')
     }
   }
 
-  const handleStopLive = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/live/stop`, { method: 'POST' })
-      const data = await res.json()
-      setLiveStatus(data.estado || { activo: false })
-      setActionMsg('Vista en directo detenida.')
-      fetchData()
-    } catch (e) {
-      setActionMsg('Error al detener la vista en directo.')
+  // Ver una camara: si ya esta contando solo se muestra; si no, se inicia con su RTSP guardado
+  const handleViewCamera = (cam) => {
+    setActiveCamId(cam.id)
+    if (monitores[cam.id]?.activo) {
+      openView(cam.id)
+      return
     }
+    if (cam.rtsp_url) {
+      handleStartLive(cam.rtsp_url, cam.id)
+    } else {
+      setActionMsg(`${camLabel(cam.id)} no tiene enlace RTSP. Usa "Probar con video" para ver una grabacion.`)
+    }
+  }
+
+  // Detener el conteo de una camara (o la demo)
+  const handleStopCamera = async (key) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/live/stop`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ camera_id: key }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (data.estado) setLiveStatus(data.estado)
+      if (key === viewKey) setViewOpen(false)
+      setActionMsg(key === 'demo' ? 'Demo detenida.' : `${camLabel(key)}: conteo detenido.`)
+      fetchCatalog()
+    } catch (e) {
+      setActionMsg('Error al detener la camara.')
+    }
+  }
+
+  // Cerrar la vista solo oculta el video: las camaras siguen contando
+  const handleCloseView = () => {
+    if (viewKey === 'demo') {
+      handleStopCamera('demo')
+    }
+    setViewOpen(false)
   }
 
   const startBackgroundAnalysis = async (videoPath, camIdOverride = null) => {
@@ -479,17 +516,12 @@ export default function App() {
           </span>
           <span
             className={`badge ${
-              liveStatus.activo && liveStatus.conexion !== 'reconectando' ? 'online' : 'warn'
+              liveStatus.camaras_en_vivo > 0 && !liveStatus.camaras_reconectando ? 'online' : 'warn'
             }`}
+            title="Camaras contando en vivo / camaras con enlace RTSP configurado"
           >
-            CAMARA:{' '}
-            {!liveStatus.activo
-              ? 'EN PAUSA'
-              : liveStatus.conexion === 'reconectando'
-              ? `${(CAMERA_LABELS[liveStatus.camera_id] || liveStatus.camera_id).toUpperCase()} RECONECTANDO...`
-              : liveStatus.conexion === 'conectando'
-              ? `${(CAMERA_LABELS[liveStatus.camera_id] || liveStatus.camera_id).toUpperCase()} CONECTANDO...`
-              : `${(CAMERA_LABELS[liveStatus.camera_id] || liveStatus.camera_id).toUpperCase()} (${liveStatus.fps || 0} fps)`}
+            CAMARAS EN VIVO: {liveStatus.camaras_en_vivo || 0}/{cameras.filter((c) => c.rtsp_url).length}
+            {liveStatus.camaras_reconectando > 0 && ` (${liveStatus.camaras_reconectando} reconectando)`}
           </span>
         </div>
       </header>
@@ -503,7 +535,7 @@ export default function App() {
           Todas las Camaras ({cameras.length})
         </button>
         {cameras.map((cam) => {
-          const isLive = liveStatus.activo && liveStatus.camera_id === cam.id
+          const isLive = !!monitores[cam.id]?.activo
           return (
             <button
               key={cam.id}
@@ -603,7 +635,7 @@ export default function App() {
                   handleStartLive(src, activeCamId)
                 }}
               >
-                Probar Vista {CAMERA_LABELS[activeCamId] || activeCamId}
+                Probar con video ({CAMERA_LABELS[activeCamId] || activeCamId})
               </button>
             </div>
 
@@ -617,7 +649,7 @@ export default function App() {
               <button className="btn-secondary" onClick={handleSaveRtsp}>
                 Guardar RTSP
               </button>
-              {!liveStatus.activo ? (
+              {!monitores[activeCamId]?.activo ? (
                 <button
                   className="btn-primary"
                   onClick={() => handleStartLive(rtspDraft, activeCamId)}
@@ -625,8 +657,8 @@ export default function App() {
                   Conectar en Vivo
                 </button>
               ) : (
-                <button className="btn-danger" onClick={handleStopLive}>
-                  Detener Vista
+                <button className="btn-danger" onClick={() => handleStopCamera(activeCamId)}>
+                  Detener conteo
                 </button>
               )}
             </div>
@@ -663,13 +695,16 @@ export default function App() {
 
         {actionMsg && <div className="action-banner">{actionMsg}</div>}
 
-        {liveStatus.error && (
-          <div className="action-banner" style={{ borderColor: '#f93e3e', color: '#b41d1d' }}>
-            {liveStatus.conexion === 'reconectando' ? 'Camara sin senal: ' : 'Error en fuente de video: '}
-            {liveStatus.error}
-            {liveStatus.reconexiones > 0 && ` (reconexiones: ${liveStatus.reconexiones})`}
-          </div>
-        )}
+        {Object.entries(monitores)
+          .filter(([, m]) => m.error)
+          .map(([key, m]) => (
+            <div key={key} className="action-banner" style={{ borderColor: '#f93e3e', color: '#b41d1d' }}>
+              <strong>{camLabel(key)}:</strong>{' '}
+              {m.conexion === 'reconectando' ? 'camara sin senal, reconectando... ' : 'error: '}
+              {m.error}
+              {m.reconexiones > 0 && ` (reconexiones: ${m.reconexiones})`}
+            </div>
+          ))}
 
         {/* Resumen inmediato al terminar un analisis */}
         {lastReport && !jobStatus.activo && (
@@ -696,26 +731,38 @@ export default function App() {
         )}
 
         {/* Reproductor MJPEG en vivo con selector de camara y modo visual limpio */}
-        {liveStatus.activo && (
+        {viewOpen && viewKey && (
           <div className="live-stream-box">
             <div className="live-stream-header">
               <div>
                 <strong>
-                  Vista en Directo [{CAMERA_LABELS[liveStatus.camera_id] || liveStatus.camera_id}] —{' '}
-                  {liveStatus.fuente.replace('videos/', '')} ({liveStatus.resolucion})
+                  Vista en Directo [{camLabel(viewKey)}]
+                  {monitores[viewKey]?.activo
+                    ? ` — ${(monitores[viewKey].fuente || '').replace('videos/', '')} (${monitores[viewKey].resolucion}, ${monitores[viewKey].fps} img/s)`
+                    : ' — detenida'}
                 </strong>
                 <div className="live-controls-bar">
                   <div className="live-quick-switch">
-                    <span>Camara:</span>
+                    <span>Ver camara:</span>
                     {cameras.map((c) => (
                       <button
                         key={c.id}
-                        className={`btn-mini ${liveStatus.camera_id === c.id ? 'active' : ''}`}
-                        onClick={() => handleStartLive(c.rtsp_url || c.default_video, c.id)}
+                        className={`btn-mini ${viewKey === c.id ? 'active' : ''}`}
+                        title={monitores[c.id]?.activo ? 'Contando en vivo' : 'Detenida'}
+                        onClick={() => handleViewCamera(c)}
                       >
                         {CAMERA_LABELS[c.id] || c.nombre}
+                        {monitores[c.id]?.activo ? ' ●' : ''}
                       </button>
                     ))}
+                    {monitores.demo?.activo && (
+                      <button
+                        className={`btn-mini ${viewKey === 'demo' ? 'active' : ''}`}
+                        onClick={() => openView('demo')}
+                      >
+                        Demo
+                      </button>
+                    )}
                   </div>
                   <div className="live-quick-switch">
                     <span>Modo visual:</span>
@@ -749,15 +796,25 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <button className="btn-danger" onClick={handleStopLive}>
-                Cerrar Vista
+              <button
+                className="btn-outline"
+                onClick={handleCloseView}
+                title={viewKey === 'demo' ? 'Detiene la demo' : 'Oculta el video; la camara sigue contando'}
+              >
+                {viewKey === 'demo' ? 'Detener demo' : 'Cerrar vista'}
               </button>
             </div>
-            <img
-              src={`${API_BASE}/api/live/stream?session=${streamKey}`}
-              alt="Vista de camara de cocina"
-              className="live-video-img"
-            />
+            {monitores[viewKey]?.activo ? (
+              <img
+                src={`${API_BASE}/api/live/stream?camera_id=${encodeURIComponent(viewKey)}&session=${streamKey}`}
+                alt={`Vista de ${camLabel(viewKey)}`}
+                className="live-video-img"
+              />
+            ) : (
+              <p className="empty-msg">
+                {camLabel(viewKey)} no esta contando en este momento. Usa "Ver" en la tarjeta de la camara para iniciarla.
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -937,16 +994,20 @@ export default function App() {
                       className={`cam-status ${
                         cam.estado === 'en_vivo'
                           ? 'live'
+                          : cam.estado === 'reconectando'
+                          ? 'warn'
                           : cam.estado === 'rtsp_listo'
                           ? 'active'
                           : 'video'
                       }`}
                     >
                       {cam.estado === 'en_vivo'
-                        ? 'EN VIVO'
+                        ? 'CONTANDO EN VIVO'
+                        : cam.estado === 'reconectando'
+                        ? 'RECONECTANDO'
                         : cam.estado === 'rtsp_listo'
-                        ? 'RTSP LISTO'
-                        : 'MODO VIDEO'}
+                        ? 'DETENIDA'
+                        : 'SIN RTSP'}
                     </span>
                   </div>
                   <p>
@@ -956,6 +1017,12 @@ export default function App() {
                     <strong>RTSP:</strong>{' '}
                     {cam.rtsp_url ? <code>{cam.rtsp_url}</code> : <span className="muted-sm">Pendiente (se configura en local)</span>}
                   </p>
+                  {monitores[cam.id]?.activo && (
+                    <p>
+                      <strong>Esta sesion:</strong> {monitores[cam.id].jarras_levantadas_sesion} jarras levantadas
+                      {' '}| {monitores[cam.id].fps} img/s
+                    </p>
+                  )}
                   <p>
                     <strong>Eventos en BD:</strong> {cam.eventos_registrados}
                   </p>
@@ -966,12 +1033,28 @@ export default function App() {
                     >
                       Filtrar
                     </button>
-                    <button
-                      className="btn-mini active"
-                      onClick={() => handleStartLive(cam.rtsp_url || cam.default_video, cam.id)}
-                    >
-                      Ver con Marcas
+                    <button className="btn-mini active" onClick={() => handleViewCamera(cam)}>
+                      Ver
                     </button>
+                    {cam.rtsp_url &&
+                      (monitores[cam.id]?.activo ? (
+                        <button className="btn-mini" onClick={() => handleStopCamera(cam.id)}>
+                          Detener conteo
+                        </button>
+                      ) : (
+                        <button className="btn-mini" onClick={() => handleStartLive(cam.rtsp_url, cam.id)}>
+                          Iniciar conteo
+                        </button>
+                      ))}
+                    {cam.default_video && (
+                      <button
+                        className="btn-mini"
+                        title="Reproduce una grabacion con marcas sin afectar el conteo en vivo"
+                        onClick={() => handleStartLive(cam.default_video, cam.id)}
+                      >
+                        Probar con video
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
