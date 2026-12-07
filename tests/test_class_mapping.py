@@ -134,7 +134,7 @@ def test_modelo_por_defecto_desde_config(tmp_path):
     cfg.write_text(json.dumps({"modelo_default": "models/custom/jarras_nex_v2.pt", "camaras": []}))
     assert cameras_cfg.get_default_model(cfg) == "models/custom/jarras_nex_v2.pt"
     cfg.write_text(json.dumps({"camaras": []}))
-    assert cameras_cfg.get_default_model(cfg) == "models/custom/jarras_nex_v1.pt"
+    assert cameras_cfg.get_default_model(cfg) == "models/custom/jarras_nex_v2.pt"
 
 
 def test_notebook_de_colab_esta_al_dia():

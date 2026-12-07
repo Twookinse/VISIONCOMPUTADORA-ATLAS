@@ -21,7 +21,7 @@ from src.utils.security import is_masked, is_stream_url, mask_rtsp_url
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 CAMERAS_CONFIG_PATH = PROJECT_ROOT / "config" / "cameras.json"
 CAMERAS_EXAMPLE_PATH = PROJECT_ROOT / "config" / "cameras.example.json"
-FALLBACK_MODEL = "models/custom/jarras_nex_v1.pt"
+FALLBACK_MODEL = "models/custom/jarras_nex_v2.pt"  # Modelo actual (21 clases)
 
 # Varios hilos leen la configuracion (camaras, mantenimiento, API) mientras el
 # Dashboard puede estar guardando un enlace RTSP: se serializa el acceso.
