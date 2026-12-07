@@ -11,7 +11,9 @@ se copia automaticamente a config/cameras.json la primera vez.
 """
 
 import json
-import shutil
+import os
+import threading
+import time
 from pathlib import Path
 
 from src.utils.security import is_masked, is_stream_url, mask_rtsp_url
@@ -21,33 +23,51 @@ CAMERAS_CONFIG_PATH = PROJECT_ROOT / "config" / "cameras.json"
 CAMERAS_EXAMPLE_PATH = PROJECT_ROOT / "config" / "cameras.example.json"
 FALLBACK_MODEL = "models/custom/jarras_nex_v1.pt"
 
+# Varios hilos leen la configuracion (camaras, mantenimiento, API) mientras el
+# Dashboard puede estar guardando un enlace RTSP: se serializa el acceso.
+_CONFIG_LOCK = threading.RLock()
+
 
 class InvalidRtspUrl(ValueError):
     """El enlace indicado no es un RTSP valido (se responde con HTTP 400)."""
 
 
+def _write_atomic(path, text):
+    """Escribe en un archivo temporal y lo reemplaza de una vez: nunca queda a medio escribir."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:  # Windows: otro proceso tiene el archivo abierto un instante
+            time.sleep(0.05 * (attempt + 1))
+    os.replace(tmp, path)
+
+
 def _ensure_local_config(cfg_path):
     """Crea config/cameras.json desde la plantilla si todavia no existe."""
     if cfg_path == CAMERAS_CONFIG_PATH and not cfg_path.exists() and CAMERAS_EXAMPLE_PATH.exists():
-        shutil.copyfile(CAMERAS_EXAMPLE_PATH, cfg_path)
+        _write_atomic(cfg_path, CAMERAS_EXAMPLE_PATH.read_text(encoding="utf-8"))
 
 
 def load_cameras_config(path=None):
     """Lee config/cameras.json y devuelve el diccionario completo."""
     cfg_path = Path(path) if path else CAMERAS_CONFIG_PATH
-    _ensure_local_config(cfg_path)
-    if not cfg_path.exists():
-        return {"modelo_default": FALLBACK_MODEL, "camaras": []}
-    with open(cfg_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    with _CONFIG_LOCK:
+        _ensure_local_config(cfg_path)
+        if not cfg_path.exists():
+            return {"modelo_default": FALLBACK_MODEL, "camaras": []}
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            return json.load(f)
 
 
 def save_cameras_config(data, path=None):
     """Guarda cambios en config/cameras.json (ej. al actualizar enlaces RTSP)."""
     cfg_path = Path(path) if path else CAMERAS_CONFIG_PATH
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    with _CONFIG_LOCK:
+        _write_atomic(cfg_path, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def get_default_model(path=None):
@@ -89,6 +109,11 @@ def update_camera_rtsp(camera_id, rtsp_url, path=None):
     se conserva el enlace guardado: el Dashboard nunca conoce la clave real.
     """
     url = validate_rtsp_url(rtsp_url)
+    with _CONFIG_LOCK:
+        return _update_camera_rtsp_locked(camera_id, url, path)
+
+
+def _update_camera_rtsp_locked(camera_id, url, path):
     data = load_cameras_config(path)
     for cam in data.get("camaras", []):
         if cam.get("id") == camera_id:

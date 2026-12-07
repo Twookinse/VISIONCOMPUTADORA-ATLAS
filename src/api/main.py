@@ -224,10 +224,15 @@ def autostart_cameras():
 
     Se desactiva con "monitoreo_automatico": false en config/cameras.json.
     """
-    if not load_cameras_config().get("monitoreo_automatico", True):
+    try:
+        if not load_cameras_config().get("monitoreo_automatico", True):
+            return []
+        cameras = get_cameras()
+    except Exception as exc:  # noqa: BLE001 - un config.json invalido no debe impedir abrir el panel
+        logger.error("No se pudo leer config/cameras.json para el arranque automatico: %s", exc)
         return []
     started = []
-    for cam in get_cameras():
+    for cam in cameras:
         if not cam.get("activa", True) or not (cam.get("rtsp_url") or "").strip():
             continue
         try:

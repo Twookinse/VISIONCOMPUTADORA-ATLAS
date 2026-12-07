@@ -25,6 +25,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from src.config.settings import load_env_file  # noqa: E402
+
+load_env_file()  # Permite definir NEX_PORT / NEX_HOST en el archivo .env
+
 PORT = int(os.environ.get("NEX_PORT", "8000"))
 HOST = os.environ.get("NEX_HOST", "0.0.0.0")
 OUTPUT_DIR = ROOT / "output"

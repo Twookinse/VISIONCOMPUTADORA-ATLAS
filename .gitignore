@@ -37,7 +37,8 @@ notebooks/
 Thumbs.db
 node_modules/
 dashboard/node_modules/
-dashboard/dist/
+# dashboard/dist SI se sube: la PC del local no necesita Node.js.
+# Despues de cambiar dashboard/src, ejecutar "npm run build" y subir dist.
 
 # Configuracion local de camaras (contiene usuario y clave RTSP del DVR).
 # En Git solo se sube la plantilla config/cameras.example.json

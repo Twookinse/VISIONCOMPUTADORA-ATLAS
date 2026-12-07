@@ -292,3 +292,39 @@ def test_cors_no_permite_cualquier_origen(local_client):
     assert "access-control-allow-origin" not in res.headers
     ok = local_client.get("/api/status", headers={"Origin": "http://localhost:5173"})
     assert ok.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_config_concurrente_nunca_se_lee_a_medio_escribir(tmp_path, monkeypatch):
+    # Reproduce el arranque: varios hilos leen cameras.json mientras se crea desde la plantilla
+    # y el Dashboard guarda un RTSP. Antes uno de ellos podia leer el archivo vacio y el
+    # servidor no arrancaba (JSONDecodeError).
+    import threading
+
+    example = tmp_path / "cameras.example.json"
+    example.write_text((PROJECT_ROOT / "config" / "cameras.example.json").read_text(encoding="utf-8"),
+                       encoding="utf-8")
+    monkeypatch.setattr(cameras_cfg, "CAMERAS_CONFIG_PATH", tmp_path / "cameras.json")
+    monkeypatch.setattr(cameras_cfg, "CAMERAS_EXAMPLE_PATH", example)
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(30):
+                assert cameras_cfg.get_cameras()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    def writer():
+        try:
+            for i in range(30):
+                cameras_cfg.update_camera_rtsp("cocina_1", f"rtsp://admin:c{i}@10.0.0.{i % 250}/ch1")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=reader) for _ in range(20)] + [threading.Thread(target=writer)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert cameras_cfg.get_camera_by_id("cocina_1")["rtsp_url"].startswith("rtsp://admin:c29@")

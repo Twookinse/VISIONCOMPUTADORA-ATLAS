@@ -7,7 +7,7 @@ Sistema de analisis por vision computacional multi-camara para la cocina y almac
 - `config/cameras.example.json` - Plantilla de la configuracion de las 3 camaras. Al arrancar, el servidor crea `config/cameras.json` (ignorado por Git) donde se guardan los enlaces RTSP con la clave del DVR.
 - `config/zones/` - Poligonos de zonas ROI por camara (`cocina_1.json`, `cocina_2.json`, `almacen.json`).
 - `config/trackers/` - Parametros de ByteTrack ajustados para oclusiones en cocina.
-- `models/custom/` - Modelo YOLOv11 custom entrenado con las camaras reales de Nex (`jarras_nex_v1.pt`).
+- `models/custom/` - Modelos YOLO11 entrenados con las camaras de Nex (`jarras_nex_v2.pt`, 21 clases; no se suben a Git).
 - `src/detection/` - Wrappers de deteccion y tracking (YOLO + ByteTrack).
 - `src/events/` - Manejo de zonas ROI y motor de eventos de entrada/salida con histeresis.
 - `src/analysis/` - Logica de cocina y normalizacion de clases de Nex.
@@ -15,25 +15,30 @@ Sistema de analisis por vision computacional multi-camara para la cocina y almac
 - `src/db/` - Modelos SQLAlchemy y persistencia en SQLite (`output/nex_vision.db`).
 - `src/api/` - Backend FastAPI (API REST, WebSocket en vivo y streaming MJPEG).
 - `src/pipeline/` - Analisis completo de videos grabados (un solo motor para el Dashboard, `/api/pipeline/*` y `scripts/run_counting.py`) y trabajos en segundo plano con progreso.
-- `src/live/` - Monitoreo en vivo: lector de camaras RTSP/USB (ultimo frame, reconexion automatica) y sesiones de conteo en tiempo real.
+- `src/live/` - Monitoreo en vivo de las 3 camaras a la vez: lector RTSP/USB (ultimo frame, reconexion automatica), sesiones de conteo y limite de FPS por camara.
+- `app/` - App de escritorio: icono "Nex Vision", servidor en segundo plano con reinicio automatico y logs, ventana de carga.
+- `instalar/` - Instalador para Windows (`Instalar_Nex.bat`) y desinstalador.
+- `docs/GUIA_INSTALACION.md` - Guia para instalar el sistema en el local. La guia de uso para el personal esta en el panel (boton **Ayuda**).
 - `training/` - Notebook de Google Colab para reentrenar el modelo (`entrenar_modelo_nex.ipynb`) con las clases fusionadas de `config/class_mapping.json`.
 - `dashboard/` - Frontend en React + Vite con selector multi-camara y filtros.
-- `scripts/` - Utilidades CLI (`run_counting.py`, `draw_zones.py`, `extract_frames.py`, `count_validator.py`).
-- `Iniciar_Nex.bat` - Lanzador unificado de 1 clic (inicia API + BD + Dashboard en `http://localhost:8000`).
+- `scripts/` - Utilidades CLI (`run_counting.py`, `draw_zones.py`, `extract_frames.py`, `count_validator.py`, `verificar_sistema.py`).
+- `Iniciar_Nex.bat` - Modo diagnostico: inicia el servidor con la consola visible para ver errores.
 
-## Uso rapido (Modo Local / Pruebas)
+## Instalacion en el local de Nex
 
-1. Hacer doble clic en `Iniciar_Nex.bat` (abre automaticamente `http://localhost:8000`).
-2. Usar las pestanas superiores para alternar entre **Cocina 1**, **Cocina 2** y **Almacen**.
-3. Reproducir grabaciones con marcas en vivo o subir un video para contar automaticamente.
+Ver **[docs/GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md)**. En resumen:
 
-## Que cambiar al instalar en el local de Nex (Solo 1 paso)
+1. Copiar el proyecto a `C:\NexVision` (fuera de OneDrive) y el modelo `jarras_nex_v2.pt` a `models\custom\`.
+2. Doble clic en `instalar\Instalar_Nex.bat`: crea el entorno, instala las librerias, el icono **Nex Vision** y el arranque automatico.
+3. Abrir **Nex Vision**, guardar el enlace RTSP de cada camara y verificar con `scripts\verificar_sistema.py --probar-camaras`.
 
-No es necesario modificar codigo fuente. Al conectar la PC a la red local del karaoke Nex:
+## Uso diario
 
-1. Abrir `http://localhost:8000` (o editar `config/cameras.json`, nunca la plantilla `cameras.example.json`).
-2. Pegar el enlace `rtsp://usuario:clave@IP_DVR:554/...` correspondiente a cada camara (`cocina_1`, `cocina_2`, `almacen`) y presionar **Guardar RTSP**.
-3. Presionar **Conectar en Vivo** para comenzar el monitoreo en tiempo real.
+- **El conteo de las 3 camaras empieza solo** al encender la PC (en segundo plano, sin ventanas).
+- El icono **Nex Vision** abre el panel en su propia ventana. Cerrar la ventana **no** detiene el conteo.
+- **Detener Nex Vision** (menu Inicio) apaga todo, solo para mantenimiento.
+- Datos en `output\`: base de datos, fotos de evidencia (se borran solas tras 90 dias), respaldo diario de la base de datos (14 dias) y logs.
+- Para desarrollo: `Iniciar_Nex.bat` (modo diagnostico) o `cd dashboard && npm run dev`. Despues de cambiar `dashboard/src`, ejecutar `npm run build` y subir `dashboard/dist`.
 
 ## Seguridad
 
@@ -44,8 +49,7 @@ No es necesario modificar codigo fuente. Al conectar la PC a la red local del ka
 ## Pruebas
 
 ```
-python -m pytest tests/test_security.py tests/test_event_engine.py -v
-python tests/test_api.py
+python -m pytest tests -v
 ```
 
 ## Reentrenar el modelo
