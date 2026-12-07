@@ -13,7 +13,9 @@ Reglas:
    la zona donde ya estaba; si es nuevo, se elige la zona donde queda mas adentro.
 
 2. Confirmacion por frames Y por tiempo. Un cambio solo se confirma si se
-   mantiene min_frames frames seguidos y al menos min_seconds segundos. Asi el
+   mantiene min_frames frames seguidos y al menos min_seconds (0.25 s; elegido
+   con un banco de pruebas: 0.15 s genera registros falsos y 0.35 s pierde la
+   mitad de los levantamientos en que el detector pierde el objeto). Asi el
    comportamiento es el mismo analizando 20 imagenes por segundo (video) o 4
    (camara en vivo), y una caja que parpadea no genera eventos.
 
@@ -109,7 +111,7 @@ class ZoneEventEngine:
         still_ratio: Movimiento maximo, en alturas, para considerarlo quieto.
     """
 
-    def __init__(self, zones, min_frames=3, min_seconds=0.5, margin_ratio=0.01,
+    def __init__(self, zones, min_frames=3, min_seconds=0.25, margin_ratio=0.01,
                  lost_seconds=6.0, reid_max_dist_ratio=0.15, reid_size_factor=1.5,
                  lift_ratio=0.5, rest_seconds=2.0, still_ratio=0.2):
         self.zones = list(zones)

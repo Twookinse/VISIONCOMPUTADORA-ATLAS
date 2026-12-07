@@ -64,9 +64,9 @@ def test_parpadeo_de_un_frame_no_cuenta():
     assert run(frames)[0] == []
 
 
-def test_cambio_breve_menor_a_medio_segundo_no_cuenta():
-    # 8 frames (0.27 s) "fuera": supera min_frames pero no el tiempo minimo
-    frames = hold(2, box(1, 300, 800)) + hold(0.27, box(1, 300, 300)) + hold(2, box(1, 300, 800))
+def test_cambio_breve_menor_al_tiempo_minimo_no_cuenta():
+    # 6 frames (0.2 s) "fuera": supera min_frames pero no el tiempo minimo (0.25 s)
+    frames = hold(2, box(1, 300, 800)) + hold(0.2, box(1, 300, 300)) + hold(2, box(1, 300, 800))
     assert run(frames)[0] == []
 
 
