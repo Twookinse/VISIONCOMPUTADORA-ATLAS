@@ -62,3 +62,15 @@ El dataset de Roboflow (`nex-cocina-oficial` v1) tiene 38 clases, muchas de ella
 3. En `config/cameras.json`, cambiar `"modelo_default"` a `"models/custom/jarras_nex_v2.pt"`.
 
 Para fusionar un dataset en la PC: `python scripts/merge_dataset_classes.py --src datasets/nex_roboflow --dst datasets/nex_v2`.
+
+### Juntar fotos de los objetos que el modelo pierde
+
+El mayor limite del conteo es que el modelo deja de ver la jarra o el taper cuando esta en la mano o en el aire. `scripts/extraer_perdidos.py` recorre videos reales, encuentra esos momentos y guarda las fotos ya pre-etiquetadas por el modelo, listas para subir a Roboflow y corregir:
+
+```
+python scripts/extraer_perdidos.py --source "videos/COCINA 1 VIDEO 1.mp4"
+```
+
+Crea `output/para_etiquetar/<fecha-hora>/` con `para_roboflow/` (subir esta carpeta), `revisar/` (las mismas fotos con marcas: en naranja donde se perdio el objeto), `informe.csv` y `LEEME.txt` con los pasos. Prioriza los objetos que dejaron su lugar (levantados o movidos); los que siguen en su lugar y el detector solo "parpadeo" van al final, con una sola foto. Opciones utiles: `--max-imagenes 60` (por video), `--clases Jarra Taper`, `--start-seconds` y `--max-seconds`.
+
+Las etiquetas propuestas usan los nombres generales (`Jarra`, `Persona`...); la fusion de clases acepta tanto esos como los viejos (`Jarra1`, `Persona2`...).

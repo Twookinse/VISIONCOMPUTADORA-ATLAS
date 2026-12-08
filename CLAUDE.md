@@ -14,7 +14,9 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
 - `main` solo tiene el esqueleto inicial y `jarras_nex_v1.pt`.
 - El usuario ya **instaló** la app en su PC (`C:\PROYECTOSIA\VISIONCOMPUTADORA-ATLAS`, PowerShell, entorno
   `.venv` creado por el instalador) y la está probando con videos (sin cámaras RTSP todavía).
-- Último trabajo: eliminar registros falsos de objetos quietos sin perder levantamientos (ver "Conteo").
+- Último trabajo: `scripts/extraer_perdidos.py`, que junta fotos de los objetos que el detector pierde (en la
+  mano, en el aire), pre-etiquetadas para Roboflow (ver "Mejorar el modelo"). Antes: eliminar registros falsos de
+  objetos quietos sin perder levantamientos (ver "Conteo").
 
 ## Comandos que se le dan al usuario (Windows / PowerShell)
 
@@ -28,6 +30,7 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
 |---|---|
 | `src/events/event_engine.py` | **Motor de eventos** (zona por objeto, elevación, confirmación, cambios de ID). Corazón del conteo. |
 | `src/analysis/kitchen.py` | Normaliza clases, descarta duplicados, arma detecciones (base, borde superior, altura) para el motor. |
+| `src/dataset/objetos_perdidos.py` | Encuentra los objetos seguidos que el detector pierde y les da prioridad (lógica pura, la usa `scripts/extraer_perdidos.py`). |
 | `src/detection/tracker.py` | YOLO + ByteTrack (`config/trackers/bytetrack_cocina.yaml`), seguimiento en dos etapas. |
 | `src/live/` | Monitoreo en vivo: un monitor por cámara + uno de "demo" (`pool.py`), lector RTSP con reconexión. |
 | `src/pipeline/` | Análisis de videos grabados (un solo motor para dashboard, API y `scripts/run_counting.py`). |
@@ -61,6 +64,8 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
    YOLO + ByteTrack grabada (no necesita el modelo). Comprobado que falla con las versiones anteriores.
 2. Banco con el modelo real (`tools/banco_pruebas.py`, ver su docstring). Referencia actual (v2, commit 096d6fd):
    **quietas 0 falsos/20, levantamientos 4/8 (1 evento de más), mano 0 falsos/4**.
+   Confirmado de nuevo en diciembre (4/8). Con los mismos videos reescalados a 16:9 (1280×720, como las
+   cámaras) da 2/8: el banco cuadrado no subestima al modelo por el formato.
 
 ## Modelo
 
@@ -74,6 +79,24 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
 - Dataset: 251 fotos originales ×5 aumentos; **"Resize 512x512 Stretch"** (deforma 16:9 → cuadrado; en
   inferencia no se deforma). Proyecto público en Roboflow Universe (posible tema de privacidad, ya avisado).
 - Mejor época de v2: 31 de 71 → faltan datos, no épocas.
+
+### Mejorar el modelo: fotos de los objetos que pierde
+
+`scripts/extraer_perdidos.py` (lógica en `src/dataset/objetos_perdidos.py`) recorre videos reales con YOLO +
+ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras sigue perdido, guarda fotos a los
+0,2 / 0,6 / 1,2 / 2 s. Las pre-etiqueta con una instancia aparte del modelo, con nombres fusionados ("Jarra", no
+"Jarra1"), y arma `para_roboflow/` (YOLO + data.yaml), `revisar/` (fotos con marcas), `informe.csv` y `LEEME.txt`.
+- **Señal clave, "dejó su lugar"**: compara la imagen donde estaba el objeto antes y después de perderlo
+  (1 − correlación de un parche gris de 24×24, robusta a la luz). Parpadeos ≤ 0,003; objetos levantados o tapados
+  por una mano ≥ 0,108 (umbral 0,1). El brillo medio NO separa (el ruido de cámara llega a 0,028).
+- Prioridad: dejó su lugar +2, se movía (≥ 0,35 alturas en 0,6 s) +2, reapareció en otro lugar +2, persona
+  cerca +1, perdido ≥ 0,5 s +1. Un parpadeo (sigue en su lugar) vale 0–1, da 1 sola foto y solo se elige 1 por
+  objeto (número estable aunque el tracker cambie el ID).
+- Banco con el modelo real (32 escenas): las 8 de levantar y las 4 de mano tienen un episodio "dejó su lugar"
+  (prioridad ≥ 2). Las 20 quietas no tienen ninguno (40 parpadeos, prioridad ≤ 1).
+- Pesos de prioridad elegidos a mano con el banco: validarlos con lo que el usuario encuentre en videos reales.
+- La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
+  export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
 ## Entorno de desarrollo en la nube (sesión Claude)
 
@@ -97,8 +120,8 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 1. **El detector pierde objetos levantados** (4 de 8 levantamientos simulados no se cuentan porque el objeto
    desaparece en el aire; tapers de ~21 px). Es el mayor límite. Solución: más imágenes de jarras/tapers **en la
    mano** y siendo trasladados; Roboflow v3 con "Fit (black edges)" en vez de "Stretch"; probar `imgsz=960`.
-   Herramienta útil a construir: extraer de videos reales los cuadros donde un objeto seguido se pierde, y
-   pre-etiquetarlos con el modelo para que el usuario solo corrija en Roboflow.
+   La herramienta ya existe (`scripts/extraer_perdidos.py`): falta que el usuario la corra con videos reales,
+   corrija en Roboflow, genere v3 y se reentrene; luego comparar con el banco y `tools/evaluar_modelo.py`.
 2. **Usar a las personas como evidencia**: un objeto que desaparece de su lugar con una persona cerca y vuelve
    más tarde probablemente fue levantado (recuperaría levantamientos perdidos); y un "levantado" sin nadie
    cerca es sospechoso (filtraría falsos). `Persona` ya se detecta pero hoy se ignora.
