@@ -44,15 +44,20 @@ def load_source_names(src):
 
 
 def build_index(old_names, new_names, fusion, drop_unmapped=False):
-    """Devuelve {id_viejo: id_nuevo} (o None para descartar la clase)."""
-    missing = [n for n in old_names if n not in fusion]
+    """Devuelve {id_viejo: id_nuevo} (o None para descartar la clase).
+
+    Una clase que ya tiene un nombre nuevo (ej. "Jarra" en fotos pre-etiquetadas con el
+    modelo v2 por scripts/extraer_perdidos.py) se conserva tal cual, junto a las viejas
+    ("Jarra1", "Jarra2"...) que se fusionan en ella.
+    """
+    new_index = {name: i for i, name in enumerate(new_names)}
+    missing = [n for n in old_names if n not in fusion and n not in new_index]
     if missing and not drop_unmapped:
         raise ValueError(
             f"Clases del dataset sin mapeo: {missing}. Agregalas a config/class_mapping.json "
             "o usa --drop-unmapped para descartarlas."
         )
-    new_index = {name: i for i, name in enumerate(new_names)}
-    return {i: (new_index[fusion[n]] if n in fusion else None) for i, n in enumerate(old_names)}
+    return {i: (new_index[fusion[n]] if n in fusion else new_index.get(n)) for i, n in enumerate(old_names)}
 
 
 def remap_label_text(text, index):

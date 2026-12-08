@@ -145,3 +145,19 @@ def test_notebook_de_colab_esta_al_dia():
     assert NOTEBOOK.read_text(encoding="utf-8") == build(), (
         "training/entrenar_modelo_nex.ipynb esta desactualizado: ejecuta python training/build_notebook.py"
     )
+
+
+def test_dataset_con_nombres_viejos_y_pre_etiquetas_se_fusiona(tmp_path):
+    # Tras subir las fotos pre-etiquetadas, Roboflow exporta "Jarra" junto a "Jarra1", "Jarra2"...
+    src = tmp_path / "roboflow_v3"
+    names = ["Jarra", "Jarra1", "Persona", "Persona3"]
+    (src / "train" / "images").mkdir(parents=True)
+    (src / "train" / "labels").mkdir(parents=True)
+    (src / "data.yaml").write_text(yaml.safe_dump({"nc": 4, "names": names}), encoding="utf-8")
+    (src / "train" / "images" / "a.jpg").write_bytes(b"jpg")
+    (src / "train" / "labels" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n1 0.2 0.2 0.1 0.1\n2 0.7 0.5 0.2 0.6\n"
+                                                    "3 0.3 0.5 0.2 0.6\n", encoding="utf-8")
+    summary = merge_dataset(src, tmp_path / "v3", MAPPING)
+    assert summary["etiquetas_descartadas"] == 0
+    assert summary["cajas_por_clase"]["Jarra"]["train"] == 2
+    assert summary["cajas_por_clase"]["Persona"]["train"] == 2
