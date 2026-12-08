@@ -32,6 +32,7 @@ from src.dataset.objetos_perdidos import (  # noqa: E402
     linea_yolo,
     quitar_duplicadas,
     seleccionar,
+    zona_zoom,
 )
 
 FIXTURES = PROJECT_ROOT / "tests" / "fixtures" / "detector_real"
@@ -200,6 +201,47 @@ def test_parpadeo_y_despues_lo_levantan():
 
 
 # ---------------------------------------------------------------------
+# Una persona tapa el lugar del objeto
+# ---------------------------------------------------------------------
+DELANTE = Caja(60, "Persona", 60, 40, 200, 300, 0.9)   # el cuerpo cubre toda la jarra (100-140, 100-160)
+
+
+def test_persona_delante_del_objeto_va_al_final_con_una_foto():
+    # Real: una persona se para frente a la mesa y tapa la jarra; al irse, la jarra sigue ahi
+    cuadros = [[jarra(1)] if i <= 45 or i > 110 else [DELANTE] for i in range(1, 150)]
+    b = BuscadorPerdidos()
+    pedidos = correr(b, cuadros, imagen=lambda i: escena(True))
+    ep = b.cerrar(5)[0]
+    assert ep.tapado_por_persona and ep.dejo_su_lugar is None
+    assert pedidos == [51]
+    assert ep.prioridad == 1   # como un parpadeo largo: ni "dejo su lugar" ni "persona cerca"
+    assert "tapado por una persona (no se ve si lo levantaron)" in ep.motivos()
+
+
+def test_persona_que_tapa_y_se_lleva_el_objeto():
+    # La persona tapa la jarra al agarrarla (0.2 y 0.6 s) y a los 1.2 s ya se fue: el lugar queda vacio
+    cuadros = [[jarra(1)] if i <= 45 else ([DELANTE] if i <= 70 else []) for i in range(1, 150)]
+    b = BuscadorPerdidos()
+    pedidos = correr(b, cuadros, imagen=lambda i: escena(i <= 45))
+    ep = b.cerrar(5)[0]
+    assert ep.tapado and not ep.tapado_por_persona and ep.dejo_su_lugar is True
+    assert pedidos == [51, 81, 105]
+    assert ep.prioridad >= 3
+
+
+def test_vista_antes_para_el_zoom():
+    cuadros = [[jarra(1)] if i <= 45 else [] for i in range(1, 80)]
+    b = BuscadorPerdidos()
+    correr(b, cuadros, imagen=lambda i: escena(i <= 45))
+    ep = b.cerrar(3)[0]
+    # Zona = caja (100-140, 100-160) + 1 tamano (60 px) hacia cada lado
+    assert zona_zoom(ep.caja, 400, 300) == (40, 40, 200, 220)
+    assert zona_zoom(ep.caja, 150, 150) == (40, 40, 150, 150)   # recortada a la imagen
+    assert ep.vista_antes.shape == (180, 160, 3)
+    assert (ep.vista_antes[60:120, 60:100] == OBJETO).all()   # se ve la jarra donde estaba
+
+
+# ---------------------------------------------------------------------
 # Salida real del detector
 # ---------------------------------------------------------------------
 @pytest.mark.parametrize("escena_real", ["quieta_cocina_2", "quieta_cocina_2b", "mano_tapa_base"])
@@ -302,7 +344,7 @@ class FakeCapture:
 
 
 class FakeTracker:
-    """Ve la jarra (ID 1) mientras esta apoyada; en el aire la pierde. La persona siempre esta."""
+    """Ve la jarra (ID 1) mientras esta apoyada; en el aire la pierde. La persona siempre esta, al lado."""
 
     def __init__(self, **kwargs):
         self.class_names = {0: "Jarra", 1: "Persona2"}
@@ -310,7 +352,7 @@ class FakeTracker:
 
     def track(self, frame):
         self.n += 1
-        boxes = [_Box(1, (90, 20, 250, 290), 0.9, track_id=2)]
+        boxes = [_Box(1, (150, 20, 300, 290), 0.9, track_id=2)]
         if self.n <= 45 or self.n > 110:
             boxes.append(_Box(0, (100, 100, 140, 160), 0.8, track_id=1))
         return _Result(boxes)
@@ -325,7 +367,7 @@ class FakeModelo:
         pass
 
     def predict(self, frame, conf, verbose=False):
-        boxes = [_Box(1, (90, 20, 250, 290), 0.85), _Box(2, (300, 10, 390, 80), 0.6),
+        boxes = [_Box(1, (150, 20, 300, 290), 0.85), _Box(2, (300, 10, 390, 80), 0.6),
                  _Box(0, (300, 200, 340, 260), 0.7), _Box(0, (302, 220, 338, 260), 0.4)]
         return [_Result([b for b in boxes if b.conf[0] >= conf], con_id=False)]
 
@@ -343,6 +385,9 @@ def test_extraer_arma_la_carpeta_para_roboflow(tmp_path):
                     "COCINA_1_VIDEO_1_frame_00081.jpg"]
     assert sorted(p.name for p in (salida / "revisar").iterdir()) == imgs
     assert not (salida / "_temporal").exists()
+    # La foto de revision trae debajo el zoom "antes / ahora" de la zona de la jarra
+    revision = cv2.imread(str(salida / "revisar" / imgs[0]))
+    assert revision.shape[1] == 400 and revision.shape[0] > 300
 
     data = yaml.safe_load((salida / "para_roboflow" / "data.yaml").read_text(encoding="utf-8"))
     clases = json.loads(MAPPING.read_text(encoding="utf-8"))["clases"]
@@ -356,5 +401,5 @@ def test_extraer_arma_la_carpeta_para_roboflow(tmp_path):
     assert informe.startswith("﻿Prioridad;Video;Segundo;Objeto")
     fila = informe.splitlines()[1].split(";")
     assert fila[1] == "COCINA 1 VIDEO 1.mp4" and fila[3] == "Jarra" and fila[-1] == "Sí"
-    assert "dejó su lugar" in fila[4] and "persona cerca" in fila[4]
+    assert "dejó su lugar" in fila[4] and "persona cerca" in fila[4] and fila[7] == "No"
     assert "para_roboflow" in (salida / "LEEME.txt").read_text(encoding="utf-8")

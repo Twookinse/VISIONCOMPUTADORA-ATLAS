@@ -100,6 +100,14 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
 - **Primer video real** (COCINA 1 VIDEO 1, primeros 5 min): v1 → 239 perdidos (38 dejaron su lugar, 201
   parpadeos); v2 → 189 (37 dejaron su lugar, 152 parpadeos). v2 parpadea 24% menos pero pierde igual los objetos
   movidos: confirma que faltan fotos de objetos en la mano/movidos, no solo un mejor modelo.
+- **Fotos de revisión del usuario (3 ejemplos del video real)**: 1 perfecta (jarra de licuadora en la mano en el
+  lavadero, el modelo no la ve); 2 inútiles (el cuerpo de una persona tapa el lugar: el objeto no se ve). El
+  usuario además no entendía qué pasaba: los objetos son chicos y el recuadro naranja parecía "sigue detectado".
+  Cambios: **tapado por persona** (≥ 70% de la caja dentro de una Persona en la muestra) no cuenta como "dejó su
+  lugar" ni suma "persona cerca", da 1 foto salvo que después el lugar quede a la vista y vacío; y la foto de
+  revisión trae debajo un **zoom "antes / ahora"** de la zona (caja + 1 tamaño por lado, franja del 40% del alto).
+  Banco tras el cambio: los 12 levantar/mano siguen con prioridad ≥ 3; quietas ≤ 1; 9 "tapados" (objetos quietos
+  detrás de personas quietas).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 

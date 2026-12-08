@@ -48,6 +48,7 @@ from src.dataset.objetos_perdidos import (  # noqa: E402
     ordenar,
     quitar_duplicadas,
     seleccionar,
+    zona_zoom,
 )
 
 VIDEO_EXTS = (".mp4", ".avi", ".mov", ".mkv")
@@ -224,8 +225,61 @@ def _escribir_lineas(out, lineas, grosor):
         y += h + 10
 
 
+def _titulo(img, texto, escala, grosor):
+    (w, h), _ = cv2.getTextSize(texto, cv2.FONT_HERSHEY_SIMPLEX, escala, grosor)
+    cv2.rectangle(img, (0, 0), (min(img.shape[1], w + 10), h + 10), (0, 0, 0), -1)
+    cv2.putText(img, texto, (5, h + 5), cv2.FONT_HERSHEY_SIMPLEX, escala, (255, 255, 255), grosor, cv2.LINE_AA)
+
+
+def tira_zoom(imagen, foto, episodios, max_paneles=3):
+    """Zoom de la zona de cada objeto perdido: como se veia la ultima vez (antes) y en esta foto (ahora).
+
+    Los objetos son chicos en la imagen completa (un taper mide ~20 px): sin zoom no se entiende
+    que esta pasando. Devuelve una franja del ancho de la foto, o None si no hay nada que mostrar.
+    """
+    alto_tira = max(160, round(foto.alto * 0.4))
+    grosor = max(1, round(alto_tira / 300))
+    escala = 0.5 * grosor
+    paneles = []
+    for ep in episodios[:max_paneles]:
+        if ep.vista_antes is None or not ep.vista_antes.size:
+            continue
+        x1, y1, x2, y2 = zona_zoom(ep.caja, foto.ancho, foto.alto)
+        ahora = imagen[y1:y2, x1:x2]
+        if ahora.shape[:2] != ep.vista_antes.shape[:2] or not ahora.size:
+            continue
+        caja = ((int(ep.caja.x1) - x1, int(ep.caja.y1) - y1), (int(ep.caja.x2) - x1, int(ep.caja.y2) - y1))
+        f = alto_tira / ahora.shape[0]
+        ancho = max(1, round(ahora.shape[1] * f))
+        vistas = []
+        for img, texto in ((ep.vista_antes, f"antes: {ep.clase}"), (ahora, f"ahora (+{foto.t - ep.perdido_s:.1f} s)")):
+            v = img.copy()
+            cv2.rectangle(v, caja[0], caja[1], COLOR_PERDIDO, 1)
+            v = cv2.resize(v, (ancho, alto_tira), interpolation=cv2.INTER_CUBIC)
+            _titulo(v, texto, escala, grosor)
+            vistas.append(v)
+        separador = np.full((alto_tira, 4, 3), 255, np.uint8)
+        paneles.append(np.hstack([vistas[0], separador, vistas[1]]))
+    if not paneles:
+        return None
+    espacio = np.zeros((alto_tira, 16, 3), np.uint8)
+    tira = paneles[0]
+    for panel in paneles[1:]:
+        tira = np.hstack([tira, espacio, panel])
+    if tira.shape[1] > foto.ancho:
+        f = foto.ancho / tira.shape[1]
+        tira = cv2.resize(tira, (foto.ancho, max(1, round(tira.shape[0] * f))), interpolation=cv2.INTER_AREA)
+    lienzo = np.zeros((tira.shape[0] + 8, foto.ancho, 3), np.uint8)
+    lienzo[8:, :tira.shape[1]] = tira
+    return lienzo
+
+
 def dibujar_revision(imagen, foto, episodios):
-    """Foto con marcas para guiar la correccion en Roboflow (texto sin tildes: OpenCV no las dibuja)."""
+    """Foto con marcas para guiar la correccion en Roboflow (texto sin tildes: OpenCV no las dibuja).
+
+    Debajo de la foto agrega el zoom "antes / ahora" de cada objeto perdido.
+    """
+    tira = tira_zoom(imagen, foto, episodios)  # con la foto limpia, antes de dibujar encima
     out = imagen.copy()
     grosor = max(1, round(min(foto.ancho, foto.alto) / 500))
     for c in foto.etiquetas:
@@ -241,13 +295,16 @@ def dibujar_revision(imagen, foto, episodios):
         cv2.putText(out, f"{ep.clase}: ultima vez", (p1[0], min(foto.alto - 6, p2[1] + 14 * grosor)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45 * grosor, COLOR_PERDIDO, grosor, cv2.LINE_AA)
         if ep.dejo_su_lugar is False:
-            lineas.append(f"{ep.clase}: sigue en su lugar (naranja) y el modelo no la/lo vio. Etiquetar ahi.")
+            lineas.append(f"{ep.clase}: sigue en su lugar y el modelo no la/lo vio. Etiquetar ahi.")
+        elif ep.tapado_por_persona:
+            lineas.append(f"{ep.clase}: una persona tapa su lugar. Si no se ve, no hay que etiquetarlo.")
         else:
-            lineas.append(f"Buscar {ep.clase}: dejo de verse hace {foto.t - ep.perdido_s:.1f} s.")
-            lineas.append("Naranja = donde se vio por ultima vez. Ahora: en la mano, en el aire o movido.")
+            lineas.append(f"Buscar {ep.clase}: dejo de verse hace {foto.t - ep.perdido_s:.1f} s "
+                          "(en la mano, en el aire o movido).")
+    lineas.append("Naranja = donde se vio por ultima vez (zoom abajo: antes / ahora).")
     lineas.append("Verde = etiquetas del modelo: corregir, borrar las malas, agregar lo que falte.")
     _escribir_lineas(out, lineas, grosor)
-    return out
+    return out if tira is None else np.vstack([out, tira])
 
 
 LEEME = """Fotos donde el modelo PERDIÓ un objeto que venía siguiendo
@@ -257,7 +314,8 @@ QUÉ HAY
 - para_roboflow/  La carpeta para SUBIR a Roboflow: {n_fotos} fotos + las etiquetas que propuso el modelo.
 - revisar/        Las mismas fotos con marcas. NO subir: es la guía mientras se corrige.
                   Naranja = dónde se vio el objeto por última vez: búscalo cerca (en la mano, en el aire,
-                  trasladado). Verde = lo que el modelo ya etiquetó.
+                  trasladado). Verde = lo que el modelo ya etiquetó. Abajo, un zoom de esa zona:
+                  "antes" (la última vez que el modelo lo vio) y "ahora" (en esta foto).
 - informe.csv     Un renglón por objeto perdido, de mayor a menor prioridad.
 
 PASOS EN ROBOFLOW
@@ -268,11 +326,12 @@ PASOS EN ROBOFLOW
    - Corregir o borrar las cajas verdes que estén mal.
    - Agregar todo lo que falte de las clases del proyecto: un objeto sin etiquetar le enseña al
      modelo que "eso no es nada".
-   - Si el objeto no se ve (lo tapa una persona), etiquetar lo demás igual; la foto también sirve.
+   - Si el objeto no se ve (lo tapa una persona), no se puede etiquetar: etiquetar lo demás o
+     borrar la foto. Esas fotos quedan al final de la lista (informe.csv: "Tapado por persona").
 3. Usar los nombres generales (Jarra, Taper, Persona...). La fusión de clases
    (scripts/merge_dataset_classes.py) acepta los nombres viejos (Jarra1, Persona2...) y los generales.
-4. Generar una versión nueva del dataset y reentrenar con el notebook de Colab
-   (training/entrenar_modelo_nex.ipynb). Recomendado: preprocesamiento "Fit (black edges)" en vez de "Stretch".
+4. Generate: crear una versión nueva del MISMO proyecto (no un proyecto nuevo), con las mismas
+   opciones que la versión 1, y reentrenar con el notebook de Colab (training/entrenar_modelo_nex.ipynb).
 """
 
 
@@ -280,8 +339,8 @@ def escribir_informe(path, episodios, elegidas):
     with open(path, "w", encoding="utf-8-sig", newline="") as f:  # BOM: Excel muestra bien las tildes
         w = csv.writer(f, delimiter=";")  # ";" para Excel en espanol
         w.writerow(["Prioridad", "Video", "Segundo", "Objeto", "Motivos", "Tiempo perdido (s)",
-                    "Cambio en su lugar", "Movimiento previo (alturas)", "Confianza al perderse", "Fotos",
-                    "Incluido"])
+                    "Cambio en su lugar", "Tapado por persona", "Movimiento previo (alturas)",
+                    "Confianza al perderse", "Fotos", "Incluido"])
 
         def num(v):
             return "" if v is None else f"{v:.2f}".replace(".", ",")  # coma decimal para Excel
@@ -289,7 +348,8 @@ def escribir_informe(path, episodios, elegidas):
         for video, ep in episodios:
             incl = [c for c in ep.capturas if c in elegidas]
             w.writerow([ep.prioridad, video, num(ep.perdido_s), ep.clase, ", ".join(ep.motivos()),
-                        num(ep.duracion), num(ep.cambio_lugar), num(ep.movimiento), num(ep.conf_final),
+                        num(ep.duracion), num(ep.cambio_lugar), "Sí" if ep.tapado else "No",
+                        num(ep.movimiento), num(ep.conf_final),
                         " ".join(ep.capturas), "Sí" if incl else "No"])
 
 
@@ -366,8 +426,10 @@ def extraer(videos, salida, modelo, clases=None, max_imagenes=60, conf_etiquetas
         resultados.append((Path(video).name, episodios, fotos))
         if mostrar_avance:
             movidos = sum(1 for e in episodios if e.dejo_su_lugar)
+            tapados = sum(1 for e in episodios if e.tapado_por_persona)
             print(f"   {len(episodios)} objetos perdidos: {movidos} dejaron su lugar (levantados o movidos), "
-                  f"{len(episodios) - movidos} siguieron en su lugar (parpadeos)", flush=True)
+                  f"{tapados} tapados por una persona, {len(episodios) - movidos - tapados} siguieron en su "
+                  "lugar (parpadeos)", flush=True)
         if cancelado:
             print("   Detenido con Ctrl+C: se guarda lo encontrado hasta ahora.")
             break

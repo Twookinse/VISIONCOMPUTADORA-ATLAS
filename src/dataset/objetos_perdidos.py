@@ -32,6 +32,15 @@ objeto sigue ahi y el detector solo "parpadeo": se guarda UNA foto (sirve, pero 
 es el problema de los levantamientos) y la prioridad queda en 0-1. Medido con el
 modelo real en el banco de pruebas (tools/banco_pruebas.py): parpadeos <= 0.003;
 objetos levantados o tapados por una mano >= 0.108.
+
+Si en ese momento el cuerpo de una persona cubre el lugar (>= 70% de la caja dentro
+de la caja de una Persona), el cambio no cuenta: el objeto puede seguir ahi, tapado.
+En el primer video real, 2 de 3 fotos de ejemplo eran asi (el objeto no se veia).
+Esas fotos van al final (no suman "dejo su lugar" ni "persona cerca") y se toma una
+sola, salvo que en una muestra posterior el lugar quede a la vista y vacio.
+
+Cada episodio guarda tambien como se veia la zona del objeto la ultima vez que se lo
+detecto (vista_antes), para mostrar en la foto de revision un zoom "antes / ahora".
 """
 
 import math
@@ -61,6 +70,14 @@ DISTANCIA_OTRO_LUGAR = 1.0
 UMBRAL_CAMBIO = 0.1
 # Parches casi lisos (desvio menor a esto, en niveles de gris): su forma es puro ruido
 TEXTURA_MINIMA = 3.0
+
+# Fraccion de la caja del objeto dentro de la caja de una persona a partir de la cual
+# su lugar esta tapado por el cuerpo (no se puede saber si el objeto sigue ahi)
+TAPADO_POR_PERSONA = 0.7
+
+# Zoom de revision: la caja del objeto agrandada esto (en tamanos) hacia cada lado (se ve la
+# mano que lo agarra sin perder aumento: una jarra de 100 px en 1080p queda ~1,5x)
+ZOOM_MARGEN = 1.0
 
 
 def clase_para_busqueda(nombre_crudo):
@@ -103,6 +120,14 @@ def diferencia(a, b):
     return round(1.0 - float((az * bz).sum()) / denom, 3) if denom > 1e-6 else 0.0
 
 
+def zona_zoom(caja, ancho, alto, margen=ZOOM_MARGEN):
+    """(x1, y1, x2, y2) enteros de la zona alrededor de la caja, dentro de la imagen."""
+    m = margen * caja.tamano
+    x1, y1 = max(0, int(caja.x1 - m)), max(0, int(caja.y1 - m))
+    x2, y2 = min(ancho, int(math.ceil(caja.x2 + m))), min(alto, int(math.ceil(caja.y2 + m)))
+    return x1, y1, x2, y2
+
+
 @dataclass
 class Caja:
     """Una deteccion: ID del tracker (None si no se sigue), clase, caja en pixeles y confianza."""
@@ -134,6 +159,13 @@ class Caja:
     def toca(self, otra):
         return self.x1 < otra.x2 and otra.x1 < self.x2 and self.y1 < otra.y2 and otra.y1 < self.y2
 
+    def fraccion_dentro(self, otra):
+        """Parte de esta caja que queda dentro de otra (0 a 1)."""
+        iw = max(0.0, min(self.x2, otra.x2) - max(self.x1, otra.x1))
+        ih = max(0.0, min(self.y2, otra.y2) - max(self.y1, otra.y1))
+        area = max(1e-6, (self.x2 - self.x1) * (self.y2 - self.y1))
+        return iw * ih / area
+
 
 @dataclass
 class Episodio:
@@ -147,11 +179,13 @@ class Episodio:
     movimiento: float           # movimiento en los 0,6 s previos, en alturas del objeto
     conf_final: float           # confianza de la ultima deteccion (baja = el modelo ya dudaba)
     persona_cerca: bool = False
-    cambio_lugar: Optional[float] = None  # cuanto cambio la imagen donde estaba; None = sin imagen
+    cambio_lugar: Optional[float] = None  # cuanto cambio su lugar (visto sin nadie delante); None = no se midio
+    tapado: bool = False                # en alguna muestra el cuerpo de una persona cubria su lugar
     fin_s: Optional[float] = None       # cuando reaparecio o se dejo de buscar
     reaparecio: Optional[str] = None    # "mismo lugar", "otro lugar" o None (no volvio a verse)
     capturas: List[str] = field(default_factory=list)  # nombres de las fotos guardadas
     objeto: int = 0                     # numero estable del objeto (no cambia si el tracker cambia el ID)
+    vista_antes: Optional[np.ndarray] = field(default=None, repr=False)  # zona_zoom la ultima vez que se vio
     _siguiente: int = 0                 # proxima muestra a pedir
 
     @property
@@ -160,10 +194,16 @@ class Episodio:
 
     @property
     def dejo_su_lugar(self):
-        """True: ya no esta donde estaba. False: sigue ahi (el detector parpadeo). None: sin imagen."""
+        """True: ya no esta donde estaba. False: sigue ahi (el detector parpadeo). None: no se pudo medir
+        (sin imagen, o una persona tapaba su lugar en todas las muestras)."""
         if self.cambio_lugar is None:
             return None
         return self.cambio_lugar >= UMBRAL_CAMBIO
+
+    @property
+    def tapado_por_persona(self):
+        """True si una persona tapaba su lugar y nunca se lo vio vacio: puede que siguiera ahi."""
+        return self.tapado and self.cambio_lugar is None
 
     @property
     def se_movia(self):
@@ -182,8 +222,8 @@ class Episodio:
             p += 2
         if self.reaparecio == "otro lugar":
             p += 2
-        if self.persona_cerca:
-            p += 1
+        if self.persona_cerca and not self.tapado_por_persona:
+            p += 1  # si la persona lo tapa, estar cerca no es evidencia de que lo levanto
         if largo:
             p += 1
         return p
@@ -195,6 +235,8 @@ class Episodio:
             m.append("dejó su lugar")
         elif self.dejo_su_lugar is False:
             m.append("sigue en su lugar (el detector parpadeó)")
+        elif self.tapado_por_persona:
+            m.append("tapado por una persona (no se ve si lo levantaron)")
         if self.se_movia:
             m.append("se estaba moviendo")
         if self.reaparecio == "otro lugar":
@@ -210,7 +252,7 @@ class Episodio:
 
 class _Seguido:
     __slots__ = ("numero", "track_id", "clase", "primero_t", "ultimo_t", "ultimo_frame", "vistos", "caja",
-                 "historia", "episodio", "parche")
+                 "historia", "episodio", "parche", "cuadro")
 
     def __init__(self, numero, caja, t, frame_idx, imagen=None):
         self.numero = numero
@@ -221,11 +263,13 @@ class _Seguido:
         self.historia = deque()  # (t, cx, cy, alto)
         self.episodio = None
         self.parche = None
+        self.cuadro = None
         self.ver(caja, t, frame_idx, imagen)
 
     def ver(self, caja, t, frame_idx, imagen=None, ventana_s=1.0):
         self.caja, self.ultimo_t, self.ultimo_frame = caja, t, frame_idx
         self.parche = parche(imagen, caja)  # como se veia su lugar la ultima vez que se lo detecto
+        self.cuadro = imagen  # referencia (sin copiar) al ultimo cuadro en que se lo vio, para el zoom
         self.vistos += 1
         cx, cy = caja.centro
         self.historia.append((t, cx, cy, caja.alto))
@@ -339,12 +383,19 @@ class BuscadorPerdidos:
                 continue
             ep = s.episodio
             if ep is None:
-                if perdido < self.muestras_s[0] or s.ultimo_t - s.primero_t < self.min_visto_s:
+                if s.ultimo_t - s.primero_t < self.min_visto_s:
+                    s.cuadro = None  # deteccion fantasma: nunca dara episodio, no retener su cuadro
+                    continue
+                if perdido < self.muestras_s[0]:
                     continue
                 ep = Episodio(numero=len(self.episodios) + 1, track_id=s.track_id, clase=s.clase,
                               perdido_s=round(s.ultimo_t, 2), perdido_frame=s.ultimo_frame, caja=s.caja,
                               movimiento=round(s.movimiento(self.ventana_movimiento_s), 2),
                               conf_final=round(s.caja.conf, 2), objeto=s.numero)
+                if s.cuadro is not None:
+                    x1, y1, x2, y2 = zona_zoom(s.caja, s.cuadro.shape[1], s.cuadro.shape[0])
+                    ep.vista_antes = s.cuadro[y1:y2, x1:x2].copy()
+                s.cuadro = None
                 self.episodios.append(ep)
                 s.episodio = ep
             if ep._siguiente >= len(self.muestras_s):
@@ -356,21 +407,27 @@ class BuscadorPerdidos:
                 primera = ep._siguiente == 0
                 # Con pocos cuadros por segundo se puede saltar mas de una muestra a la vez
                 ep._siguiente = sum(1 for m in self.muestras_s if m <= perdido)
-                self._medir_lugar(ep, s, imagen)
-                # Si su lugar no cambio (el detector parpadeo sobre un objeto quieto) basta una foto,
-                # salvo que mas tarde el lugar si cambie (lo levantaron despues)
-                if primera or ep.dejo_su_lugar is not False:
+                estado = self._medir_lugar(ep, s, imagen, personas)
+                # Mas fotos solo si su lugar quedo a la vista y vacio (o si no se puede medir). Si sigue
+                # ahi (parpadeo) o lo tapa una persona, basta la primera; si mas tarde el lugar queda
+                # vacio (lo levantaron despues), se vuelven a pedir.
+                if primera or estado in ("cambio", None):
                     piden_foto.append(ep)
         return piden_foto
 
     @staticmethod
-    def _medir_lugar(ep, s, imagen):
-        """Compara el lugar del objeto ahora con como se veia la ultima vez que se lo detecto."""
+    def _medir_lugar(ep, s, imagen, personas):
+        """Mira el lugar del objeto ahora: 'tapado' (una persona delante), 'cambio' (ya no esta),
+        'igual' (sigue ahi) o None (no se puede medir: sin imagen)."""
+        if any(ep.caja.fraccion_dentro(p) >= TAPADO_POR_PERSONA for p in personas):
+            ep.tapado = True
+            return "tapado"
         ahora = parche(imagen, ep.caja)
         if s.parche is None or ahora is None:
-            return
+            return None
         cambio = diferencia(s.parche, ahora)
         ep.cambio_lugar = cambio if ep.cambio_lugar is None else max(cambio, ep.cambio_lugar)
+        return "cambio" if cambio >= UMBRAL_CAMBIO else "igual"
 
     def cerrar(self, t):
         """Fin del video: los objetos que siguen perdidos quedan como 'no volvio a verse'."""
