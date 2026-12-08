@@ -14,6 +14,8 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
 - `main` solo tiene el esqueleto inicial y `jarras_nex_v1.pt`.
 - El usuario ya **instaló** la app en su PC (`C:\PROYECTOSIA\VISIONCOMPUTADORA-ATLAS`, PowerShell, entorno
   `.venv` creado por el instalador) y la está probando con videos (sin cámaras RTSP todavía).
+- Su `config/cameras.json` (local, no está en git) apuntaba a **v1** hasta el 8/12: se creó cuando v1 era el
+  modelo por defecto. Ya lo cambió a v2 (copiado de la rama de datos con `git archive` + `Expand-Archive`).
 - Último trabajo: `scripts/extraer_perdidos.py`, que junta fotos de los objetos que el detector pierde (en la
   mano, en el aire), pre-etiquetadas para Roboflow (ver "Mejorar el modelo"). Antes: eliminar registros falsos de
   objetos quietos sin perder levantamientos (ver "Conteo").
@@ -95,6 +97,9 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
 - Banco con el modelo real (32 escenas): las 8 de levantar y las 4 de mano tienen un episodio "dejó su lugar"
   (prioridad ≥ 2). Las 20 quietas no tienen ninguno (40 parpadeos, prioridad ≤ 1).
 - Pesos de prioridad elegidos a mano con el banco: validarlos con lo que el usuario encuentre en videos reales.
+- **Primer video real** (COCINA 1 VIDEO 1, primeros 5 min): v1 → 239 perdidos (38 dejaron su lugar, 201
+  parpadeos); v2 → 189 (37 dejaron su lugar, 152 parpadeos). v2 parpadea 24% menos pero pierde igual los objetos
+  movidos: confirma que faltan fotos de objetos en la mano/movidos, no solo un mejor modelo.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
