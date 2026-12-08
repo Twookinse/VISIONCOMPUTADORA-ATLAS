@@ -19,6 +19,7 @@ Sistema de analisis por vision computacional multi-camara para la cocina y almac
 - `app/` - App de escritorio: icono "Nex Vision", servidor en segundo plano con reinicio automatico y logs, ventana de carga.
 - `instalar/` - Instalador para Windows (`Instalar_Nex.bat`) y desinstalador.
 - `docs/GUIA_INSTALACION.md` - Guia para instalar el sistema en el local. La guia de uso para el personal esta en el panel (boton **Ayuda**).
+- `tools/` - Herramientas de medicion: banco de pruebas del conteo con el modelo real, grabar la salida del detector para tests, trazar cajas, evaluar e inspeccionar modelos.
 - `training/` - Notebook de Google Colab para reentrenar el modelo (`entrenar_modelo_nex.ipynb`) con las clases fusionadas de `config/class_mapping.json`.
 - `dashboard/` - Frontend en React + Vite con selector multi-camara y filtros.
 - `scripts/` - Utilidades CLI (`run_counting.py`, `draw_zones.py`, `extract_frames.py`, `count_validator.py`, `verificar_sistema.py`).
