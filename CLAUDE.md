@@ -108,6 +108,8 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   revisión trae debajo un **zoom "antes / ahora"** de la zona (caja + 1 tamaño por lado, franja del 40% del alto).
   Banco tras el cambio: los 12 levantar/mano siguen con prioridad ≥ 3; quietas ≤ 1; 9 "tapados" (objetos quietos
   detrás de personas quietas).
+  Video real tras el cambio (mismos 5 min, v2): 189 perdidos = 14 dejaron su lugar, 28 tapados por una persona,
+  147 parpadeos (antes 37 "dejaron su lugar": ~23 eran personas tapando). 60 fotos → el usuario pasa a Roboflow.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
