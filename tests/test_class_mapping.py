@@ -161,3 +161,16 @@ def test_dataset_con_nombres_viejos_y_pre_etiquetas_se_fusiona(tmp_path):
     assert summary["etiquetas_descartadas"] == 0
     assert summary["cajas_por_clase"]["Jarra"]["train"] == 2
     assert summary["cajas_por_clase"]["Persona"]["train"] == 2
+
+
+def test_clase_vacia_del_proyecto_se_descarta_y_se_informa(tmp_path):
+    # El proyecto de Roboflow tiene una clase "." sin etiquetas: con --drop-unmapped se descarta por nombre
+    src = tmp_path / "roboflow_v2"
+    (src / "train" / "images").mkdir(parents=True)
+    (src / "train" / "labels").mkdir(parents=True)
+    (src / "data.yaml").write_text(yaml.safe_dump({"nc": 2, "names": [".", "Jarra1"]}), encoding="utf-8")
+    (src / "train" / "images" / "a.jpg").write_bytes(b"jpg")
+    (src / "train" / "labels" / "a.txt").write_text("1 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    summary = merge_dataset(src, tmp_path / "out", MAPPING, drop_unmapped=True)
+    assert summary["clases_sin_mapeo"] == ["."] and summary["etiquetas_descartadas"] == 0
+    assert summary["cajas_por_clase"]["Jarra"]["train"] == 1

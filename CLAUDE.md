@@ -110,6 +110,12 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   detrás de personas quietas).
   Video real tras el cambio (mismos 5 min, v2): 189 perdidos = 14 dejaron su lugar, 28 tapados por una persona,
   147 parpadeos (antes 37 "dejaron su lugar": ~23 eran personas tapando). 60 fotos → el usuario pasa a Roboflow.
+- **Roboflow (8/12)**: el usuario corrigió las 58 fotos (COCINA 1) y generó la **versión 2 del dataset** (1216
+  imágenes, 512×512 Stretch; v1 tenía 943). Subió la carpeta dos veces: Roboflow descarta duplicados, no infló
+  nada. Las fotos anotadas van directo al Dataset (el lote "2 images" de Auto Label eran 2 sin cajas: no usar
+  Auto Label, gasta créditos). El proyecto tiene una clase vacía "." → el notebook fusiona con `--drop-unmapped`.
+  Notebook listo para entrenar `jarras_nex_v3` con la misma receta que v2 y compararlos en val/test.
+  Decisión: entrenar ya con COCINA 1 para validar el método antes de etiquetar COCINA 2 y ALMACÉN.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 

@@ -18,30 +18,43 @@ NOTEBOOK = ROOT / "training" / "entrenar_modelo_nex.ipynb"
 MERGE_SCRIPT = ROOT / "scripts" / "merge_dataset_classes.py"
 MAPPING = ROOT / "config" / "class_mapping.json"
 
-# Linea base: modelo jarras_nex_v1.pt (38 clases) evaluado sobre el conjunto de
-# validacion con las clases fusionadas (ver el PR / historial de la conversacion)
-BASELINE = {"mAP50": 0.772, "mAP50-95": 0.633, "Jarra mAP50": 0.929, "Jarra mAP50-95": 0.744}
+# Version del dataset en Roboflow y nombre del modelo que se entrena con ella.
+# v1 del dataset -> jarras_nex_v2.pt (clases fusionadas). v2 del dataset (8/12/2026: + 58 fotos de
+# objetos que el modelo perdia, de scripts/extraer_perdidos.py) -> jarras_nex_v3.pt
+VERSION_ROBOFLOW = 2
+MODELO_NUEVO = "jarras_nex_v3"
+MODELO_ACTUAL = "jarras_nex_v2"
 
 
-def md(text):
-    return {"cell_type": "markdown", "metadata": {}, "source": text.strip("\n").splitlines(keepends=True)}
+PARAMETROS = {"version": VERSION_ROBOFLOW, "nuevo": MODELO_NUEVO, "actual": MODELO_ACTUAL}
 
 
-def code(text):
+def _texto(text, plantilla):
+    # Las celdas son plantillas: {nuevo}, {actual} y {version} se reemplazan ({{ y }} son llaves literales)
+    return (text.format(**PARAMETROS) if plantilla else text).strip("\n").splitlines(keepends=True)
+
+
+def md(text, plantilla=True):
+    return {"cell_type": "markdown", "metadata": {}, "source": _texto(text, plantilla)}
+
+
+def code(text, plantilla=True):
     return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [],
-            "source": text.strip("\n").splitlines(keepends=True)}
+            "source": _texto(text, plantilla)}
 
 
 def build():
     cells = [
         md("""
-# Entrenamiento del modelo Nex (v2, clases fusionadas)
+# Entrenamiento del modelo Nex ({nuevo})
 
 Este notebook:
-1. Descarga el dataset de Roboflow (`nex-cocina-oficial` v1, formato YOLOv11).
-2. **Fusiona las 38 clases en 21** (`Jarra1..Jarra5` -> `Jarra`, `Persona1..6` -> `Persona`, etc.) sin volver a etiquetar.
-3. Entrena YOLO11 y lo compara con el modelo actual (`jarras_nex_v1.pt`).
-4. Descarga el modelo nuevo como `jarras_nex_v2.pt`.
+1. Descarga el dataset de Roboflow (`nex-cocina-oficial` version {version}, formato YOLOv11).
+2. **Fusiona las clases en 21** (`Jarra1..Jarra5` -> `Jarra`, `Persona1..6` -> `Persona`, etc.) sin volver a
+   etiquetar. Las fotos nuevas ya vienen con los nombres generales (`Jarra`, `Persona`) y se conservan.
+3. Entrena YOLO11 con la misma receta que `{actual}.pt` (asi la diferencia viene de las fotos nuevas).
+4. Lo compara con el modelo actual (`{actual}.pt`) sobre las **mismas** imagenes de validacion y prueba.
+5. Descarga el modelo nuevo como `{nuevo}.pt`.
 
 **Antes de empezar:** menu *Entorno de ejecucion -> Cambiar tipo de entorno de ejecucion -> GPU T4*.
 
@@ -69,7 +82,7 @@ if USAR_ROBOFLOW:
     from google.colab import userdata
     from roboflow import Roboflow
     rf = Roboflow(api_key=userdata.get("ROBOFLOW_API_KEY"))
-    dataset = rf.workspace("alans-workspace-2f18i").project("nex-cocina-oficial").version(1).download("yolov11")
+    dataset = rf.workspace("alans-workspace-2f18i").project("nex-cocina-oficial").version({version}).download("yolov11")
     ORIGEN = dataset.location
 else:
     import zipfile
@@ -81,24 +94,26 @@ else:
 print("Dataset en:", ORIGEN)
 """),
         md("""
-## 2. Fusionar las clases (38 -> 21)
+## 2. Fusionar las clases (-> 21)
 
 Las dos celdas siguientes crean los archivos del repositorio (`config/class_mapping.json` y
 `scripts/merge_dataset_classes.py`). Si quieres cambiar como se agrupan las clases, edita la seccion
 `"fusion"` del JSON.
+
+Las clases del proyecto que no estan en el mapeo (por ejemplo una clase vacia llamada ".") se descartan y
+la celda las muestra por nombre: revisa que no sea una clase con etiquetas reales.
 """),
-        code("%%writefile class_mapping.json\n" + MAPPING.read_text(encoding="utf-8")),
-        code("%%writefile merge_dataset_classes.py\n" + MERGE_SCRIPT.read_text(encoding="utf-8")),
+        code("%%writefile class_mapping.json\n" + MAPPING.read_text(encoding="utf-8"), plantilla=False),
+        code("%%writefile merge_dataset_classes.py\n" + MERGE_SCRIPT.read_text(encoding="utf-8"), plantilla=False),
         code("""
-!rm -rf /content/nex_v2
-!python merge_dataset_classes.py --src "{ORIGEN}" --dst /content/nex_v2 --mapping class_mapping.json
+!rm -rf /content/dataset
+!python merge_dataset_classes.py --src "{{ORIGEN}}" --dst /content/dataset --mapping class_mapping.json --drop-unmapped
 """),
         md("""
 ## 3. Entrenar
 
-- `PESOS_INICIALES = "yolo11n.pt"` entrena desde el modelo base de Ultralytics (igual que v1).
-- Si subes `jarras_nex_v1.pt` a Colab puedes usarlo como punto de partida (`"/content/jarras_nex_v1.pt"`):
-  reutiliza lo aprendido de la cocina y suele converger mas rapido.
+- `PESOS_INICIALES = "yolo11n.pt"` entrena desde el modelo base de Ultralytics, igual que `{actual}.pt`.
+  Con la misma receta, la comparacion mide el efecto de las fotos nuevas.
 - Con GPU T4 tarda aproximadamente 15-30 minutos.
 """),
         code("""
@@ -110,64 +125,74 @@ TAMANO_IMAGEN = 640
 
 modelo = YOLO(PESOS_INICIALES)
 modelo.train(
-    data="/content/nex_v2/data.yaml",
+    data="/content/dataset/data.yaml",
     epochs=EPOCAS,
     imgsz=TAMANO_IMAGEN,
     batch=16,
     patience=40,
     seed=0,
     project="/content/runs",
-    name="nex_v2",
+    name="{nuevo}",
     exist_ok=True,
 )
 """),
         md("""
 ## 4. Comparar con el modelo actual
 
-La linea base es `jarras_nex_v1.pt` evaluado sobre el **mismo** conjunto de validacion, contando sus
-38 clases como las 21 fusionadas (asi se comparan en igualdad de condiciones).
-"""),
-        code(f"""
-LINEA_BASE = {json.dumps(BASELINE)}
+Sube `{actual}.pt` (esta en `C:\\PROYECTOSIA\\VISIONCOMPUTADORA-ATLAS\\models\\custom\\`) cuando la celda lo pida.
+Los dos modelos se evaluan sobre las **mismas** imagenes de validacion y de prueba.
 
-mejor = YOLO("/content/runs/nex_v2/weights/best.pt")
-val = mejor.val(data="/content/nex_v2/data.yaml", split="val", plots=True)
-ap50 = dict(zip(val.box.ap_class_index.tolist(), val.box.ap50.tolist()))
-ap = dict(zip(val.box.ap_class_index.tolist(), val.box.ap.tolist()))
-jarra = list(mejor.names.values()).index("Jarra")
-
-nuevo = {{
-    "mAP50": val.box.map50,
-    "mAP50-95": val.box.map,
-    "Jarra mAP50": ap50.get(jarra, 0.0),
-    "Jarra mAP50-95": ap.get(jarra, 0.0),
-}}
-print(f"{{'Metrica':<16}}{{'v1 (actual)':>12}}{{'v2 (nuevo)':>12}}")
-for k in LINEA_BASE:
-    print(f"{{k:<16}}{{LINEA_BASE[k]:>12.3f}}{{nuevo[k]:>12.3f}}")
+Ojo: estas metricas miden fotos sueltas, casi todas con objetos quietos. La prueba que importa es si el
+modelo deja de perder las jarras y tapers en la mano: eso se mide despues en la PC con
+`scripts/extraer_perdidos.py` sobre el mismo video (antes: 14 objetos que dejaron su lugar en 5 minutos).
 """),
         code("""
-# Evaluacion final sobre el conjunto de prueba (imagenes que el modelo nunca vio)
-mejor.val(data="/content/nex_v2/data.yaml", split="test")
+from google.colab import files
+
+print("Elige el archivo {actual}.pt")
+subido = files.upload()
+ACTUAL = "/content/" + next(iter(subido))
+nuevo = YOLO("/content/runs/{nuevo}/weights/best.pt")
+actual = YOLO(ACTUAL)
+
+
+def metricas(modelo, split):
+    r = modelo.val(data="/content/dataset/data.yaml", split=split, plots=False, verbose=False)
+    ap50 = dict(zip(r.box.ap_class_index.tolist(), r.box.ap50.tolist()))
+    nombres = list(modelo.names.values())
+    fila = {{"mAP50": r.box.map50, "mAP50-95": r.box.map}}
+    for clase in ("Jarra", "Taper", "Jarra Licuadora", "Persona"):
+        fila[clase + " mAP50"] = ap50.get(nombres.index(clase), float("nan")) if clase in nombres else float("nan")
+    return fila
+
+
+for split, titulo in (("val", "VALIDACION"), ("test", "PRUEBA (imagenes que ningun modelo vio)")):
+    a, n = metricas(actual, split), metricas(nuevo, split)
+    print(f"\\n{{titulo}}")
+    print(f"{{'Metrica':<22}}{{'{actual}':>14}}{{'{nuevo}':>14}}")
+    for k in a:
+        print(f"{{k:<22}}{{a[k]:>14.3f}}{{n[k]:>14.3f}}")
 """),
         md("""
 ## 5. Descargar el modelo nuevo
 """),
         code("""
 import shutil
-from google.colab import files
 
-shutil.copy("/content/runs/nex_v2/weights/best.pt", "/content/jarras_nex_v2.pt")
-files.download("/content/jarras_nex_v2.pt")
+shutil.copy("/content/runs/{nuevo}/weights/best.pt", "/content/{nuevo}.pt")
+files.download("/content/{nuevo}.pt")
 """),
         md("""
 ## 6. Usarlo en la PC del proyecto
 
-1. Copia `jarras_nex_v2.pt` a `C:\\PROYECTOSIA\\VISIONCOMPUTADORA-ATLAS\\models\\custom\\`.
-2. En `config\\cameras.json` cambia `"modelo_default"` a `"models/custom/jarras_nex_v2.pt"`.
-3. Reinicia `Iniciar_Nex.bat`. Para volver al modelo anterior, deshaz el cambio del paso 2.
+1. Copia `{nuevo}.pt` a `C:\\PROYECTOSIA\\VISIONCOMPUTADORA-ATLAS\\models\\custom\\`.
+2. Prueba primero sin cambiar nada del sistema, sobre el mismo video que antes:
+   `.venv\\Scripts\\python scripts\\extraer_perdidos.py --source "videos\\COCINA 1 VIDEO 1.mp4" --max-seconds 300 --model models\\custom\\{nuevo}.pt`
+   y compara cuantos objetos "dejaron su lugar" (con {actual}: 14).
+3. Si mejora, en `config\\cameras.json` cambia `"modelo_default"` a `"models/custom/{nuevo}.pt"` y reinicia
+   Nex Vision (menu Inicio -> Detener Nex Vision y abrir el icono). Para volver atras, deshaz ese cambio.
 
-Los nombres de las clases nuevas son los mismos que el sistema ya usa, asi que no hay que cambiar codigo.
+Los nombres de las clases son los mismos que el sistema ya usa: no hay que cambiar codigo.
 """),
     ]
     notebook = {

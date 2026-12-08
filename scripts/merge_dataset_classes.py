@@ -131,6 +131,7 @@ def merge_dataset(src, dst, mapping_path=DEFAULT_MAPPING, drop_unmapped=False):
         "clases_despues": len(new_names),
         "imagenes": dict(images),
         "etiquetas_descartadas": dropped,
+        "clases_sin_mapeo": [n for i, n in enumerate(old_names) if index[i] is None],
         "cajas_por_clase": {name: {s: counts[s][name] for s in SPLITS} for name in new_names},
     }
     (dst / "resumen_fusion.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -140,8 +141,9 @@ def merge_dataset(src, dst, mapping_path=DEFAULT_MAPPING, drop_unmapped=False):
 def print_summary(summary):
     print(f"Clases: {summary['clases_antes']} -> {summary['clases_despues']}")
     print(f"Imagenes: {summary['imagenes']}")
-    if summary["etiquetas_descartadas"]:
-        print(f"Etiquetas descartadas (clases sin mapeo): {summary['etiquetas_descartadas']}")
+    if summary.get("clases_sin_mapeo"):
+        print(f"Clases sin mapeo (descartadas): {summary['clases_sin_mapeo']} "
+              f"-> {summary['etiquetas_descartadas']} etiquetas descartadas")
     print(f"\n{'Clase':<22}{'train':>8}{'valid':>8}{'test':>8}")
     for name, c in summary["cajas_por_clase"].items():
         warn = "  <- pocos ejemplos" if c["valid"] < 5 else ""
