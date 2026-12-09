@@ -14,8 +14,8 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
 - `main` solo tiene el esqueleto inicial y `jarras_nex_v1.pt`.
 - El usuario ya **instaló** la app en su PC (`C:\PROYECTOSIA\VISIONCOMPUTADORA-ATLAS`, PowerShell, entorno
   `.venv` creado por el instalador) y la está probando con videos (sin cámaras RTSP todavía).
-- Su `config/cameras.json` (local, no está en git) apuntaba a **v1** hasta el 8/12: se creó cuando v1 era el
-  modelo por defecto. Ya lo cambió a v2 (copiado de la rama de datos con `git archive` + `Expand-Archive`).
+- Su `config/cameras.json` (local, no está en git) apuntaba a **v1** hasta el 8/12, luego a v2, y desde el
+  9/12 a **v4** (`models/custom/jarras_nex_v4.pt`, entrenado con "Fit 640"; ver "PLAN DE ENTREGA").
 - Último trabajo (9/12): diagnóstico evento por evento del conteo real (COCINA 1 VIDEO 1, 296–420 s): recall
   0/14 con v2 y v4; 10 de los 14 eventos nunca llegan al motor como detección dentro de una zona (ver
   "Diagnóstico evento por evento"). Luego regla 7 del motor (levantado que se pierde en el aire): 0/14 → 2/14,
@@ -33,6 +33,7 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
 |---|---|
 | `src/events/event_engine.py` | **Motor de eventos** (zona por objeto, elevación, confirmación, cambios de ID). Corazón del conteo. |
 | `src/analysis/kitchen.py` | Normaliza clases, descarta duplicados, arma detecciones (base, borde superior, altura) para el motor. |
+| `scripts/extraer_manipulacion.py` | Fotos para etiquetar de momentos con movimiento dentro de las zonas (manos trabajando), con las cajas del modelo; excluye tramos de medida. |
 | `src/dataset/objetos_perdidos.py` | Encuentra los objetos seguidos que el detector pierde y les da prioridad (lógica pura, la usa `scripts/extraer_perdidos.py`). |
 | `src/detection/tracker.py` | YOLO + ByteTrack (`config/trackers/bytetrack_cocina.yaml`), seguimiento en dos etapas. |
 | `src/live/` | Monitoreo en vivo: un monitor por cámara + uno de "demo" (`pool.py`), lector RTSP con reconexión. |
@@ -226,13 +227,17 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 
 ## Próximos pasos sugeridos (por impacto)
 
-0. **PRIORIDAD ACTUAL — datos para el modelo** (el motor ya dio lo que podía: regla 7, ver "Arreglos del
-   motor"). (A) Etiquetar la **jarra de licuadora** (en su base del mueble del fondo y en la mano vertiendo), las
-   **jarras en la mano vertiendo** y las **bolsas** (hoy salen como "Taper") con cuadros de OTROS minutos/videos,
-   no de 290–420 s de COCINA 1 VIDEO 1 (es el tramo de medida). `extraer_perdidos.py` no sirve para la licuadora
-   (nunca se detecta): hay que sacar cuadros a mano. (D) Zona Mesa de Centro: confirmar con el usuario si la
-   franja del fondo (jarra blanca, botella, vasos) es parte de la mesa. Pedir al usuario el conteo manual de otro
-   tramo (con todas las clases, también tapers/bolsas) para medir recall fuera del tramo de ajuste.
+0. **PLAN DE ENTREGA (decidido 9/12, sin más experimentos)**: (1) el sistema usa **v4** desde el 9/12
+   (`modelo_default` en `config/cameras.json` y en la plantilla; respaldo del cameras.json anterior en
+   `output/respaldos/cameras.json.antes_v4`); (2) UNA ronda de etiquetado de ~200 fotos de manipulación, armada con
+   `scripts/extraer_manipulacion.py` (COCINA 1 sin 285–425 s + COCINA 2 videos 1–3, 50 por video; elige los
+   momentos con más movimiento dentro de las zonas y trae las cajas de v4): agregar "Jarra" en la mano y "Jarra
+   Licuadora" (base y mano), borrar las bolsas marcadas como "Taper"; (3) dataset nuevo con "Fit (black edges)"
+   640 → entrenar `jarras_nex_v5` con la receta de v4; (4) medir UNA vez (banco 16:9 + tramo manual 290–420 s con
+   `grabar_detector.py` + `reproducir_grabacion.py` + `count_validator.py`) y quedarse con v5 solo si cuenta más
+   sin más falsos. Pendiente de confirmar: (D) si la franja del fondo de la Mesa de Centro es parte de la mesa.
+   `jarras_nex_v4.pt` solo está en la PC del usuario (no en la rama de datos) y la guía de instalación aún
+   nombra v2.
    Problema conocido aparte: la jarra blanca (307,9 s, v4) "entra" a la zona cuando su caja crece y su base
    cruza el borde del polígono, sin moverse.
 1. **El detector pierde objetos levantados** (4 de 8 levantamientos simulados no se cuentan porque el objeto
