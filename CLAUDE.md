@@ -123,7 +123,8 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   tienen objetos en la mano → no miden el objetivo; falta un test de "objetos en la mano".
   Siguiente experimento (sin etiquetar): versión 3 del dataset con **"Fit (black edges)" 640×640** en vez de
   "Stretch 512×512" (el entrenamiento deformaba 16:9 → cuadrado y la inferencia no) → `jarras_nex_v4` (notebook
-  listo). Compararlo con el banco **`--16x9`** (cuadros a 1280×720; v2 da 2/8 ahí), no con el cuadrado estirado.
+  listo). Compararlo con el banco **`--16x9`** (cuadros a 1280×720; v2 ahí: quietas 0/20, levantar 2/8, mano 0/4),
+  no con el cuadrado estirado.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 

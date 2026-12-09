@@ -17,7 +17,7 @@ Resultados de referencia (modelo jarras_nex_v2.pt, version 096d6fd):
 
 Los cuadros del dataset estan estirados a 512x512 (preprocesamiento "Stretch" de Roboflow). Para
 comparar un modelo entrenado con "Fit" (sin deformar) usar --16x9: devuelve los cuadros a 1280x720,
-la forma de las camaras. Referencia --16x9: v2 levantamientos 2/8.
+la forma de las camaras. Referencia --16x9 (v2): quietas 0 falsos/20, levantamientos 2/8, mano 0 falsos/4.
 
 Uso:
     python tools/banco_pruebas.py generar --dataset datasets/nex_roboflow --salida output/banco
