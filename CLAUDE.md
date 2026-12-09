@@ -125,6 +125,13 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   "Stretch 512×512" (el entrenamiento deformaba 16:9 → cuadrado y la inferencia no) → `jarras_nex_v4` (notebook
   listo). Compararlo con el banco **`--16x9`** (cuadros a 1280×720; v2 ahí: quietas 0/20, levantar 2/8, mano 0/4),
   no con el cuadrado estirado.
+- **Resultado jarras_nex_v4 (dataset v3 "Fit 640", 9/12): PRIMERA MEJORA REAL.** Colab sobre val/test sin
+  deformar (como llegan las cámaras): mAP50-95 val 0,493→0,619, test 0,479→0,578; mAP50 test 0,691→0,715
+  (Taper 0,859→0,900, Persona 0,801→0,858, Jarra 0,854→0,814). Ojo: v2 en val estirado daba 0,793 y en val sin
+  deformar 0,723 → v2 rinde peor en el formato real. Mejor época 71/111. Banco `--16x9`: levantar 2/8 → **4/8**
+  (2 eventos de más: levantar_04 lev a 4,77 s + dev), quietas 0/20, mano 0/4. Video real (5 min): dejaron su
+  lugar 14→9, tapados 28→33, parpadeos 147→186. Sesgo: las 58 fotos son de esos mismos 5 min. Pendiente antes de
+  adoptarlo: conteo real en un tramo NO etiquetado (min 5–7) con v2 y v4 contra conteo manual del usuario.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
