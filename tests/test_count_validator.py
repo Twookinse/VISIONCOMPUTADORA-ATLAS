@@ -58,12 +58,32 @@ def test_evento_por_evento(tmp_path):
     assert r["tipo"] == "eventos"
     assert r["tramo_s"] == [120, 210]
     assert (r["reales"], r["detectadas_ia"], r["aciertos"]) == (3, 3, 2)
-    assert r["perdidas"] == [{"segundo": 190, "nota": "tapada"}]
+    assert r["perdidas"] == [{"segundo": 190, "clase": "Jarra", "nota": "tapada"}]
     assert [a["segundo"] for a in r["de_mas"]] == [170]
     assert r["de_mas"][0]["foto"] == "foto_170.jpg"
     assert r["recall_pct"] == 66.7 and r["precision_pct"] == 66.7
     # Mismo total (3 vs 3): con solo totales habria dado 100%
     assert r["precision_total_pct"] == 100.0
+    # Sin devoluciones anotadas no se comparan; el Taper (clase no anotada) se informa aparte
+    assert "devoluciones" not in r
+    assert r["otras_clases"] == {"Taper salida": 1}
+
+
+def test_devoluciones_se_comparan_con_las_entradas(tmp_path):
+    gt = {"COCINA 1 VIDEO 1.mp4": {
+        "revisado_desde_s": 300, "revisado_hasta_s": 420,
+        "levantamientos": [{"segundo": 302, "clase": "Jarra"}, {"segundo": 321, "clase": "Jarra Licuadora"}],
+        "devoluciones": [{"segundo": 308, "clase": "Jarra"}, {"segundo": 327, "clase": "Jarra Licuadora"}],
+    }}
+    events = [ev(301.5), ev(307.9, kind="entrada"), ev(314.8, cls="Taper"), ev(350, kind="entrada")]
+    r = evaluate_report(write_report(tmp_path, events, start=300, duration=120, name="COCINA 1 VIDEO 1.mp4"), gt)
+    assert (r["reales"], r["detectadas_ia"], r["aciertos"]) == (2, 1, 1)
+    assert [m["clase"] for m in r["perdidas"]] == ["Jarra Licuadora"]
+    d = r["devoluciones"]
+    assert (d["reales"], d["detectadas_ia"], d["aciertos"]) == (2, 2, 1)
+    assert [a["segundo"] for a in d["de_mas"]] == [350]
+    assert d["recall_pct"] == 50.0 and d["precision_pct"] == 50.0
+    assert r["otras_clases"] == {"Taper salida": 1}
 
 
 def test_solo_se_compara_el_tramo_analizado(tmp_path):
@@ -88,3 +108,8 @@ def test_plantilla_del_conteo_manual_es_valida():
     data = json.loads((PROJECT_ROOT / "tests" / "ground_truth" / "conteo_manual.json").read_text(encoding="utf-8"))
     example = data["videos"]["_ejemplo_por_eventos"]
     assert all("segundo" in e for e in example["levantamientos"])
+    # Todos los videos anotados evento por evento tienen segundos y clases validas
+    for name, video in data["videos"].items():
+        for item in video.get("levantamientos", []) + video.get("devoluciones", []):
+            assert isinstance(item["segundo"], (int, float)), name
+            assert item.get("clase", "Jarra"), name

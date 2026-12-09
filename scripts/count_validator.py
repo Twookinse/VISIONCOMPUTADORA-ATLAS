@@ -123,41 +123,70 @@ def match_events(manual, automatic, tolerance):
     return pairs, missed, extra
 
 
-def evaluate_events(report, gt, tolerance):
-    """Comparacion evento por evento dentro del tramo analizado y revisado a mano."""
-    start, end = analyzed_range(report)
-    start = max(start, float(gt.get("revisado_desde_s", start)))
-    end = min(end, float(gt.get("revisado_hasta_s", end)))
-
-    manual = [
+def _manual_events(items, start, end):
+    return [
         {"segundo": float(e["segundo"]), "clase": normalize_class_name(e.get("clase", DEFAULT_CLASS)) or DEFAULT_CLASS,
          "nota": e.get("nota", "")}
-        for e in gt["levantamientos"]
+        for e in items
         if start <= float(e["segundo"]) <= end
     ]
-    classes = {m["clase"] for m in manual} or {DEFAULT_CLASS}
+
+
+def _compare(manual, report, event_type, classes, start, end, tolerance):
+    """Compara eventos manuales con los automaticos de un tipo ("salida" o "entrada")."""
     automatic = [
         {"time_s": float(e["time_s"]), "clase": e["class_name"], "zona": e.get("zone", ""),
          "track_id": e.get("track_id"), "foto": e.get("snapshot_file", "")}
         for e in report.get("eventos", [])
-        if e.get("event_type") == "salida" and e.get("class_name") in classes and start <= float(e["time_s"]) <= end
+        if e.get("event_type") == event_type and e.get("class_name") in classes and start <= float(e["time_s"]) <= end
     ]
     pairs, missed, extra = match_events(manual, automatic, tolerance)
     return {
-        "tramo_s": [round(start, 1), round(end, 1)],
-        "clases": sorted(classes),
         "reales": len(manual),
         "detectadas_ia": len(automatic),
         "aciertos": len(pairs),
-        "perdidas": [{"segundo": m["segundo"], "nota": m["nota"]} for m in missed],
-        "de_mas": [{"segundo": a["time_s"], "zona": a["zona"], "track_id": a["track_id"], "foto": a["foto"]}
-                   for a in extra],
-        # Recall: de las jarras levantadas de verdad, cuantas conto el sistema
+        "perdidas": [{"segundo": m["segundo"], "clase": m["clase"], "nota": m["nota"]} for m in missed],
+        "de_mas": [{"segundo": a["time_s"], "clase": a["clase"], "zona": a["zona"], "track_id": a["track_id"],
+                    "foto": a["foto"]} for a in extra],
+        # Recall: de los eventos reales, cuantos conto el sistema
         "recall_pct": _pct(len(pairs), len(manual)),
         # Precision: de lo que conto el sistema, cuanto era real
         "precision_pct": _pct(len(pairs), len(automatic)),
-        "precision_total_pct": calc_accuracy(len(automatic), len(manual)),
     }
+
+
+def evaluate_events(report, gt, tolerance):
+    """Comparacion evento por evento dentro del tramo analizado y revisado a mano.
+
+    Compara los levantamientos (eventos "salida") y, si el conteo manual las trae, las
+    devoluciones (eventos "entrada"). Solo se comparan las clases anotadas a mano; los eventos
+    automaticos de otras clases se informan aparte en "otras_clases" (no se sabe si son reales).
+    """
+    start, end = analyzed_range(report)
+    start = max(start, float(gt.get("revisado_desde_s", start)))
+    end = min(end, float(gt.get("revisado_hasta_s", end)))
+
+    manual = _manual_events(gt["levantamientos"], start, end)
+    returns = _manual_events(gt.get("devoluciones", []), start, end)
+    classes = {m["clase"] for m in manual + returns} or {DEFAULT_CLASS}
+    lifts = _compare(manual, report, "salida", classes, start, end, tolerance)
+
+    others = {}
+    for e in report.get("eventos", []):
+        if e.get("class_name") not in classes and start <= float(e["time_s"]) <= end:
+            key = f"{e.get('class_name')} {e.get('event_type')}"
+            others[key] = others.get(key, 0) + 1
+
+    result = {
+        "tramo_s": [round(start, 1), round(end, 1)],
+        "clases": sorted(classes),
+        **lifts,
+        "precision_total_pct": calc_accuracy(lifts["detectadas_ia"], len(manual)),
+        "otras_clases": others,
+    }
+    if "devoluciones" in gt:
+        result["devoluciones"] = _compare(returns, report, "entrada", classes, start, end, tolerance)
+    return result
 
 
 def evaluate_report(report_path, gt_videos, tolerance=3.0):
@@ -202,15 +231,24 @@ def print_result(r, target, tolerance):
     print(f"Modelo:  {r['modelo']}")
     if r["tipo"] == "eventos":
         print(f"  Tramo comparado: {r['tramo_s'][0]:g} s a {r['tramo_s'][1]:g} s (tolerancia +-{tolerance:g} s)")
-        print(f"  Levantamientos reales: {r['reales']} | contados por la IA: {r['detectadas_ia']} "
-              f"| aciertos: {r['aciertos']}")
-        print(f"  Recall (reales que detecto):     {_fmt(r['recall_pct'])}")
-        print(f"  Precision (conteos correctos):   {_fmt(r['precision_pct'])}")
-        for m in r["perdidas"]:
-            nota = f" ({m['nota']})" if m["nota"] else ""
-            print(f"    - SE LE ESCAPO: segundo {m['segundo']:g}{nota}")
-        for a in r["de_mas"]:
-            print(f"    - CONTO DE MAS: segundo {a['segundo']:g}, zona '{a['zona']}', foto: {a['foto']}")
+        print(f"  Clases anotadas: {', '.join(r['clases'])}")
+        blocks = [("Levantamientos", r)]
+        if "devoluciones" in r:
+            blocks.append(("Devoluciones", r["devoluciones"]))
+        for title, b in blocks:
+            print(f"  {title} reales: {b['reales']} | contados por la IA: {b['detectadas_ia']} "
+                  f"| aciertos: {b['aciertos']}")
+            print(f"    Recall (reales que detecto):     {_fmt(b['recall_pct'])}")
+            print(f"    Precision (conteos correctos):   {_fmt(b['precision_pct'])}")
+            for m in b["perdidas"]:
+                nota = f" ({m['nota']})" if m["nota"] else ""
+                print(f"    - SE LE ESCAPO: segundo {m['segundo']:g} {m['clase']}{nota}")
+            for a in b["de_mas"]:
+                print(f"    - CONTO DE MAS: segundo {a['segundo']:g} {a['clase']}, zona '{a['zona']}', "
+                      f"foto: {a['foto']}")
+        if r.get("otras_clases"):
+            otras = ", ".join(f"{k}: {v}" for k, v in sorted(r["otras_clases"].items()))
+            print(f"  Eventos de clases NO anotadas (revisar si son reales): {otras}")
         cumple = "SI" if (r["recall_pct"] or 0) >= target and (r["precision_pct"] or 0) >= target else "NO"
     else:
         print(f"  De {r['reales_total']} jarras reales ({r['reales_visibles']} visibles, "
@@ -283,6 +321,14 @@ def main():
         print(f"Evento por evento: {hits} aciertos de {real} levantamientos reales y {auto} contados por la IA")
         print(f"Recall global: {_fmt(summary['recall_global_pct'])} | "
               f"Precision global: {_fmt(summary['precision_global_pct'])}")
+        dev = [r["devoluciones"] for r in event_results if "devoluciones" in r]
+        if dev:
+            d_real, d_auto, d_hits = (sum(d[k] for d in dev) for k in ("reales", "detectadas_ia", "aciertos"))
+            summary.update({"recall_devoluciones_pct": _pct(d_hits, d_real),
+                            "precision_devoluciones_pct": _pct(d_hits, d_auto)})
+            print(f"Devoluciones: {d_hits} aciertos de {d_real} reales y {d_auto} contadas por la IA "
+                  f"(recall {_fmt(summary['recall_devoluciones_pct'])}, "
+                  f"precision {_fmt(summary['precision_devoluciones_pct'])})")
     avg_total = round(sum(r["precision_total_pct"] for r in results) / len(results), 1)
     summary.update({"precision_promedio_total_pct": avg_total, "cumple_meta": avg_total >= args.target})
     print(f"Precision promedio de totales: {avg_total}% (Meta: >={args.target:.0f}%)")
