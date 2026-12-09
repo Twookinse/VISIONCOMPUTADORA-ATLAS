@@ -16,9 +16,9 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
   `.venv` creado por el instalador) y la está probando con videos (sin cámaras RTSP todavía).
 - Su `config/cameras.json` (local, no está en git) apuntaba a **v1** hasta el 8/12: se creó cuando v1 era el
   modelo por defecto. Ya lo cambió a v2 (copiado de la rama de datos con `git archive` + `Expand-Archive`).
-- Último trabajo: `scripts/extraer_perdidos.py`, que junta fotos de los objetos que el detector pierde (en la
-  mano, en el aire), pre-etiquetadas para Roboflow (ver "Mejorar el modelo"). Antes: eliminar registros falsos de
-  objetos quietos sin perder levantamientos (ver "Conteo").
+- Último trabajo (9/12): diagnóstico evento por evento del conteo real (COCINA 1 VIDEO 1, 296–420 s): recall
+  0/14 con v2 y v4; 10 de los 14 eventos nunca llegan al motor como detección dentro de una zona (ver
+  "Diagnóstico evento por evento"). Antes: `scripts/extraer_perdidos.py` (fotos de objetos que el detector pierde).
 
 ## Comandos que se le dan al usuario (Windows / PowerShell)
 
@@ -140,6 +140,35 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   detecta como "Licuadora" (clase ignorada) cuando está en su base. Para diagnosticar: `tools/grabar_detector.py`
   ahora graba un tramo (--desde/--hasta, mismo salto de cuadros que el conteo, TODAS las clases con nombre crudo,
   .json.gz) que el usuario puede compartir. Video de 60 fps → el conteo procesa 1 de cada 3 cuadros.
+- **Diagnóstico evento por evento (9/12, grabaciones v2 y v4 de 290–425 s + cuadros del video):** son **14
+  eventos** (8 lev + 6 dev), guardados en `tests/ground_truth/conteo_manual.json` (`count_validator.py` ahora
+  compara también las devoluciones con las "entradas" e informa aparte los eventos de clases no anotadas).
+  Recall real = **0/14 con los dos modelos**: el único acierto de v4 (Jarra entrada 307,9 s) es casualidad — es
+  la jarra blanca de al lado, que heredó por cambio de ID el estado "FUERA" de un vaso del fondo y "entró" cuando
+  su caja creció. Causas (imágenes en `output/diagnostico_conteo/`, solo en la PC del usuario):
+  - **Jarra Licuadora (6 eventos, 321–340)**: ni v2 ni v4 la detectan NUNCA, ni en su base (mueble del fondo,
+    x≈960–1020, y≈0–80, cortada por el borde superior; dentro de "Mesa de Electrodomesticos") ni en la mano
+    vertiendo por un colador. Tampoco sale como "Licuadora": la hipótesis (b) no aplica. Además el señor la tapa
+    con el cuerpo al sacarla y devolverla.
+  - **Jarra de tapa naranja (302/308) y jarra blanca (353/359)**: se detectan bien en reposo en la Mesa de Centro
+    (conf ~0,75–0,9), pero el detector las pierde al agarrarlas y **no las ve en la mano durante 5–6 s** aunque
+    están grandes y a la vista. Con conf 0,03 e imgsz 1280 tampoco: es falta de datos, no umbral ni resolución.
+    La blanca llegó a subir 0,6 s antes de perderse, pero la caja completa pasó 0,5 alturas solo en el último
+    cuadro. Al volver, el ID nuevo hereda "Mesa de Centro" (o el viejo ya se olvidó: lost_seconds = 6) → nada.
+  - **Botella (297/300)**: detectada solo 0,4 s (292 s); luego la tapa la cabeza de la señora hasta que la
+    levanta. v2 no la detecta nunca. Su base queda fuera del polígono (franja del fondo de la mesa).
+  - **Vasos de vidrio del fondo (380/382)**: detectados a ratos como "Jarra" (IDs de < 1 s), fuera de toda zona.
+  - **Falso "Taper salida 314,8 s" (v2)**: es una bolsa que la señora sostiene en el aire (detectada como Taper)
+    que heredó por cambio de ID el estado del taper vecino tapado por su brazo (radio 1,5 × el tamaño MAYOR,
+    168 px; alturas 112 vs 68 px) y como su base estaba fuera del polígono → "salida".
+  - Pérdidas largas con reaparición en el mismo lugar (IoU ≥ 0,3), v4: las 2 jarras reales (6,3 y 5,3 s) y 2
+    tapers/bolsas de la señora (16 y 7,7 s); v2: 1 jarra real y 6 tapers/bolsas. "Dejó su lugar" (1 − correlación
+    del parche) da 0,45–0,92 en las jarras reales, pero 0,13–0,69 en los tapers/bolsas manipulados: no separa
+    sola. Techo con el modelo actual arreglando solo el motor: **4/14** (las dos jarras de la Mesa de Centro).
+  - Línea base oficial (`run_counting.py --start-seconds 290 --max-seconds 130`, salida en `output/linea_base_v2`
+    y `_v4`): v2 lev 0/8, dev 0/6 + 1 Taper salida (clase no anotada); v4 lev 0/8, dev 1/6 (la casualidad).
+    Reproducir las grabaciones `output/grabaciones/COCINA_1_VIDEO_1_290-425s_*.json.gz` por KitchenAnalyzer da
+    exactamente los mismos eventos → sirve para medir cambios del motor en segundos, sin correr el modelo.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
@@ -162,11 +191,15 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 
 ## Próximos pasos sugeridos (por impacto)
 
-0. **PRIORIDAD ACTUAL — diagnosticar por qué el conteo real casi no cuenta** (ver "Conteo real vs manual"):
-   revisar evento por evento el tramo 5:00–7:00 de COCINA 1 VIDEO 1 con el video (solo está en la PC del usuario:
-   `videos/` no se sube) + `tools/grabar_detector.py` + `tools/recortar_video.py`. Anotar el conteo manual en
-   `tests/ground_truth/conteo_manual.json` (segundos: Botella lev 297 / dev 300; Jarra 302 / 308; Jarra Licuadora
-   321 / 327, 332 / 337, 338 / 340; Jarra 353 / 359; Jarra lev 380 y 382) y medir con `scripts/count_validator.py`.
+0. **PRIORIDAD ACTUAL — arreglar el conteo real** (diagnóstico hecho, ver "Diagnóstico evento por evento";
+   conteo manual ya en `tests/ground_truth/conteo_manual.json`). Propuestas por impacto, pendientes del visto
+   bueno del usuario: (A) datos: etiquetar la jarra de licuadora (en su base y en la mano) y jarras en la mano
+   vertiendo, con cuadros de OTROS minutos (no de 290–420 s, que es el tramo de medida); (B) motor: "levantado por
+   desaparición" (objeto en reposo en una zona que deja de verse ≥ ~2 s y vuelve a su lugar → lev + dev) con más
+   memoria para objetos levantados; (C) motor: cambio de ID más estricto (tamaño parecido, radio según el tamaño
+   menor) → quita el falso Taper de v2; (D) zona Mesa de Centro: confirmar con el usuario si la franja del fondo
+   (jarra blanca, botella, vasos) es parte de la mesa. Medir antes/después con pytest, banco (`output/banco` y
+   `output/banco_169`), `count_validator.py` en 290–420 s, y validar en un tramo distinto contado por el usuario.
 1. **El detector pierde objetos levantados** (4 de 8 levantamientos simulados no se cuentan porque el objeto
    desaparece en el aire; tapers de ~21 px). Es el mayor límite. Solución: más imágenes de jarras/tapers **en la
    mano** y siendo trasladados; Roboflow v3 con "Fit (black edges)" en vez de "Stretch"; probar `imgsz=960`.
