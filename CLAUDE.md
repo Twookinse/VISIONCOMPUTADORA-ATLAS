@@ -162,6 +162,11 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 
 ## Próximos pasos sugeridos (por impacto)
 
+0. **PRIORIDAD ACTUAL — diagnosticar por qué el conteo real casi no cuenta** (ver "Conteo real vs manual"):
+   revisar evento por evento el tramo 5:00–7:00 de COCINA 1 VIDEO 1 con el video (solo está en la PC del usuario:
+   `videos/` no se sube) + `tools/grabar_detector.py` + `tools/recortar_video.py`. Anotar el conteo manual en
+   `tests/ground_truth/conteo_manual.json` (segundos: Botella lev 297 / dev 300; Jarra 302 / 308; Jarra Licuadora
+   321 / 327, 332 / 337, 338 / 340; Jarra 353 / 359; Jarra lev 380 y 382) y medir con `scripts/count_validator.py`.
 1. **El detector pierde objetos levantados** (4 de 8 levantamientos simulados no se cuentan porque el objeto
    desaparece en el aire; tapers de ~21 px). Es el mayor límite. Solución: más imágenes de jarras/tapers **en la
    mano** y siendo trasladados; Roboflow v3 con "Fit (black edges)" en vez de "Stretch"; probar `imgsz=960`.
