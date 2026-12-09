@@ -132,6 +132,14 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   (2 eventos de más: levantar_04 lev a 4,77 s + dev), quietas 0/20, mano 0/4. Video real (5 min): dejaron su
   lugar 14→9, tapados 28→33, parpadeos 147→186. Sesgo: las 58 fotos son de esos mismos 5 min. Pendiente antes de
   adoptarlo: conteo real en un tramo NO etiquetado (min 5–7) con v2 y v4 contra conteo manual del usuario.
+- **Conteo real vs manual (COCINA 1 VIDEO 1, 5:00–7:00, 9/12) — EL SISTEMA CASI NO CUENTA:** el usuario vio
+  ~13 eventos (lev/dev): 5:02 Jarra lev, 5:08 dev; Jarra Licuadora 5:21/5:27, 5:32/5:37, 5:38/5:40; Jarra
+  5:53/5:59; Jarra lev 6:20 y 6:22 (y Botella 4:57/5:00). v2 registró 1 evento (Taper salida 314,8 s: FALSO);
+  v4 registró 1 (Jarra entrada 307,9 s: correcto = 5:08). Recall ≈ 0–1/13. Zonas de cocina_1 revisadas sobre una
+  foto real: bien ubicadas. Hipótesis: el detector pierde el objeto en la mano; la jarra de licuadora quizá se
+  detecta como "Licuadora" (clase ignorada) cuando está en su base. Para diagnosticar: `tools/grabar_detector.py`
+  ahora graba un tramo (--desde/--hasta, mismo salto de cuadros que el conteo, TODAS las clases con nombre crudo,
+  .json.gz) que el usuario puede compartir. Video de 60 fps → el conteo procesa 1 de cada 3 cuadros.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
