@@ -28,6 +28,9 @@ Reglas:
    vecino NO hereda el estado de otro (eso generaba eventos falsos).
 
 5. Memoria acotada: los objetos que no se ven por mas de lost_seconds se olvidan.
+   Un objeto levantado que reaparece con otro ID cerca de donde estaba apoyado
+   hereda su estado Y su posicion de reposo, asi la devolucion se cuenta cuando
+   vuelve a su altura (antes, ~2 s tarde, al quedar quieto).
 
 6. Elevacion (si la deteccion trae "top" y "h"). La camara ve en 2D: una jarra
    levantada SOBRE la mesa sigue "dentro" del poligono de la mesa. Se cuenta
@@ -38,6 +41,24 @@ Reglas:
    En el aire sobre una zona, se considera apoyado cuando vuelve a su altura
    original o queda quieto rest_seconds. Del mismo modo, si la base "cruza" el
    borde de una zona pero el resto de la caja no se movio, no cuenta como salida.
+
+7. Levantado que se pierde en el aire. El detector suele perder el objeto al
+   poco de agarrarlo y no lo ve en la mano mientras lo usan (video real COCINA 1:
+   jarras vertiendo 5-6 s sin una sola deteccion, ni con confianza 0.03). Si un
+   objeto que estaba quieto en una zona (al menos vanish_min_rest_s) YA SE ESTABA
+   MOVIENDO cuando se dejo de ver (la caja se habia corrido mas de
+   vanish_move_ratio alturas de su reposo) y no se lo ve vanish_seconds, sin que
+   haya en su lugar ningun objeto detectado ni la caja de otro objeto que lo
+   tape, se cuenta "salida" en el momento en que se dejo de ver. Cuando
+   reaparece en su lugar y se apoya, se cuenta "entrada".
+   Exigir que se estuviera moviendo es lo que hace a la regla confiable: sin esa
+   condicion, en un tramo real de validacion (COCINA 1, 0-290 s) daba 24 eventos
+   falsos (personas que tapan objetos, objetos que el detector deja de ver sin
+   que nadie los toque, un corte de la senal) por como mucho 1 real. Un objeto
+   tapado o que parpadea no se mueve antes de desaparecer.
+   Limite: un objeto que se pierde en el mismo instante en que lo agarran (sin
+   llegar a verse moverse) no se cuenta.
+   Solo aplica si las detecciones traen la altura (h) y el borde superior (top).
 
 Un objeto que pasa directamente de una zona a otra (ej. de la mesa al lavado)
 genera "salida" de la primera y "entrada" a la segunda.
@@ -64,6 +85,8 @@ class ZoneEvent:
     zone: str
     event_type: str  # "entrada" o "salida"
     snapshot_file: str = ""
+    # Caja (x1, y1, x2, y2) donde estaba apoyado, si se conto porque dejo de verse (regla 7)
+    spot: tuple = None
 
     def to_dict(self):
         return asdict(self)
@@ -73,9 +96,10 @@ class _TrackState:
     """Estado interno de un objeto rastreado."""
 
     __slots__ = ("track_id", "class_name", "confirmed", "candidate", "count", "candidate_since",
-                 "last_seen_s", "last_xy", "last_h", "lift_zone", "rest", "history")
+                 "last_seen_s", "last_xy", "last_h", "lift_zone", "rest", "history",
+                 "last_frame", "spot_seen_s", "rest_box")
 
-    def __init__(self, track_id, class_name, now_s, xy, h=0.0):
+    def __init__(self, track_id, class_name, now_s, xy, h=0.0, frame=0):
         self.track_id = track_id
         self.class_name = class_name
         self.confirmed = _UNKNOWN   # Zona confirmada (nombre), OUTSIDE o _UNKNOWN
@@ -88,6 +112,9 @@ class _TrackState:
         self.lift_zone = None       # Zona de la que se levanto (para saber si volvio)
         self.rest = deque()         # (t, base, top, h, x) mientras esta apoyado en su zona
         self.history = deque()      # (t, x, base, top) recientes, para saber si quedo quieto
+        self.last_frame = frame     # Ultimo frame en que se vio
+        self.spot_seen_s = now_s    # Ultima vez que se vio algun objeto en su lugar
+        self.rest_box = None        # Caja mientras estaba apoyado (para la foto de la regla 7)
 
     def reset_motion(self):
         self.rest.clear()
@@ -109,11 +136,18 @@ class ZoneEventEngine:
         lift_ratio: Subida de la caja completa, en alturas del objeto, para contar "levantado".
         rest_seconds: Segundos quieto para considerarlo apoyado.
         still_ratio: Movimiento maximo, en alturas, para considerarlo quieto.
+        vanish_seconds: Segundos sin verse para la regla 7 (None = no usar la regla 7).
+        vanish_min_rest_s: Segundos que debe haber estado quieto en su zona antes de perderse.
+        vanish_move_ratio: Desplazamiento minimo, en alturas, de la caja respecto de su reposo
+            en el ultimo cuadro en que se vio (0.35: el mismo umbral de "se movia" que
+            src/dataset/objetos_perdidos.py).
+        vanish_spot_ratio: Distancia, en alturas, para considerar que algo ocupa su lugar.
     """
 
     def __init__(self, zones, min_frames=3, min_seconds=0.25, margin_ratio=0.01,
                  lost_seconds=6.0, reid_max_dist_ratio=0.15, reid_size_factor=1.5,
-                 lift_ratio=0.5, rest_seconds=2.0, still_ratio=0.2):
+                 lift_ratio=0.5, rest_seconds=2.0, still_ratio=0.2,
+                 vanish_seconds=2.0, vanish_min_rest_s=1.0, vanish_move_ratio=0.35, vanish_spot_ratio=0.5):
         self.zones = list(zones)
         self.min_frames = max(1, int(min_frames))
         self.min_seconds = max(0.0, float(min_seconds))
@@ -124,6 +158,10 @@ class ZoneEventEngine:
         self.lift_ratio = lift_ratio
         self.rest_seconds = rest_seconds
         self.still_ratio = still_ratio
+        self.vanish_seconds = vanish_seconds
+        self.vanish_min_rest_s = vanish_min_rest_s
+        self.vanish_move_ratio = vanish_move_ratio
+        self.vanish_spot_ratio = vanish_spot_ratio
         self._tracks = {}            # track_id -> _TrackState
         self._polygons = {}          # (ancho, alto) -> {zona: poligono en pixeles}
 
@@ -164,6 +202,10 @@ class ZoneEventEngine:
             size = max(h, state.last_h)
             max_dist = self.reid_size_factor * size if size > 0 else self.reid_max_dist_ratio * diag
             dist = math.dist(xy, state.last_xy)
+            anchor = self._rest_anchor(state) if self._is_lifted(state) else None
+            if anchor:
+                # Un objeto levantado vuelve a SU lugar: tambien vale la distancia a donde estaba apoyado
+                dist = min(dist, math.dist(xy, (anchor[3], anchor[0])))
             if dist <= max_dist and (best_dist is None or dist < best_dist):
                 best, best_dist = state, dist
         if best is None:
@@ -171,13 +213,82 @@ class ZoneEventEngine:
         del self._tracks[best.track_id]
         best.track_id = track_id
         best.candidate, best.count, best.candidate_since = _UNKNOWN, 0, now_s
-        best.reset_motion()  # la posicion de reposo del objeto anterior no sirve para este
+        if self._is_lifted(best):
+            best.history.clear()  # conserva su posicion de reposo para saber cuando se apoya de nuevo
+        else:
+            best.reset_motion()  # la posicion de reposo del objeto anterior no sirve para este
         return best
+
+    @staticmethod
+    def _is_lifted(state):
+        """True si el objeto se levanto de una zona y todavia no se apoyo."""
+        return state.confirmed is OUTSIDE and state.lift_zone is not None
 
     def _forget_old_tracks(self, now_s):
         stale = [tid for tid, s in self._tracks.items() if now_s - s.last_seen_s > self.lost_seconds]
         for tid in stale:
             del self._tracks[tid]
+
+    # -----------------------------------------------------------------
+    # Levantado que se pierde en el aire (regla 7)
+    # -----------------------------------------------------------------
+    def _was_moving(self, state, anchor):
+        """True si en el ultimo cuadro en que se vio, la caja ya se habia corrido de su reposo.
+
+        Usa el centro horizontal y el borde superior (no la base: una mano que tapa la base la
+        hace saltar sin que el objeto se mueva).
+        """
+        if not state.history:
+            return False
+        _, x, _, top = state.history[-1]
+        _, a_top, a_h, a_x = anchor
+        return top is not None and math.dist((x, top), (a_x, a_top)) > self.vanish_move_ratio * a_h
+
+    def _spot_taken(self, state, anchor, detections):
+        """True si hay algun objeto detectado (de cualquier clase) en el lugar donde estaba apoyado
+        o si la caja de otro objeto lo tapa.
+
+        De cualquier clase: el detector a veces cambia la clase de un objeto quieto (en COCINA 1 un
+        "Envase Ketchup" pasa a "Envase Salsa" con la misma caja) y algunas detecciones falsas
+        aparecen sobre OTRO objeto mientras se mueve (un "Vaso" sobre una jarra levantada) y
+        desaparecen cuando el objeto vuelve a su lugar.
+        """
+        a_base, _, a_h, a_x = anchor
+        center = (a_x, a_base - a_h / 2)
+        for det in detections:
+            h = float(det.get("h") or 0)
+            if math.dist((float(det["cx"]), float(det["cy"]) - h / 2), center) <= self.vanish_spot_ratio * a_h:
+                return True
+            box = det.get("box")
+            if box is not None and box[0] <= center[0] <= box[2] and box[1] <= center[1] <= box[3]:
+                return True  # La caja de otro objeto tapa su lugar: no se ve si sigue ahi
+        return False
+
+    def _detect_vanished(self, detections, seen_ids, now_s):
+        """Cuenta "salida" de los objetos que se dejaron de ver mientras los levantaban."""
+        if self.vanish_seconds is None:
+            return []
+        events = []
+        for state in self._tracks.values():
+            if state.track_id in seen_ids or not isinstance(state.confirmed, str):
+                continue
+            anchor = self._rest_anchor(state)
+            if anchor is None or state.rest[-1][0] - state.rest[0][0] < self.vanish_min_rest_s:
+                continue  # No se sabe donde estaba apoyado
+            if not self._was_moving(state, anchor):
+                continue  # Tapado o parpadeo del detector: no se estaba moviendo
+            if self._spot_taken(state, anchor, detections):
+                state.spot_seen_s = now_s  # Hay algo en su lugar (otro ID, otra clase): no se lo llevaron
+                continue
+            if now_s - max(state.last_seen_s, state.spot_seen_s) < self.vanish_seconds:
+                continue
+            zone = state.confirmed
+            state.confirmed, state.lift_zone = OUTSIDE, zone
+            state.candidate, state.count, state.candidate_since = OUTSIDE, 0, now_s
+            events.append(ZoneEvent(frame=state.last_frame, time_s=round(state.last_seen_s, 2),
+                                    track_id=state.track_id, class_name=state.class_name, zone=zone,
+                                    event_type="salida", spot=state.rest_box))
+        return events
 
     # -----------------------------------------------------------------
     # Elevacion
@@ -262,7 +373,8 @@ class ZoneEventEngine:
         Args:
             detections: Lista de dicts con track_id, class_name, cx, cy (punto de
                 apoyo en pixeles) y opcionalmente top (borde superior) y h (altura),
-                que activan la deteccion por elevacion.
+                que activan la deteccion por elevacion y por desaparicion, y box
+                (x1, y1, x2, y2) para marcar en la foto donde estaba el objeto.
             frame_idx: Numero de frame actual.
             fps: FPS del video, para calcular el tiempo del evento.
             width, height: Tamano del frame en pixeles.
@@ -288,7 +400,7 @@ class ZoneEventEngine:
             if state is None:
                 state = self._adopt_lost_track(track_id, class_name, xy, h, now_s, seen_ids, diag)
                 if state is None:
-                    state = _TrackState(track_id, class_name, now_s, xy, h)
+                    state = _TrackState(track_id, class_name, now_s, xy, h, frame_idx)
                 self._tracks[track_id] = state
 
             # Mientras esta "en el aire" sobre su zona, sigue siendo la referencia de esa zona
@@ -298,9 +410,11 @@ class ZoneEventEngine:
             while state.history and now_s - state.history[0][0] > self.rest_seconds * 1.5:
                 state.history.popleft()
             location = self._apply_elevation(state, base_loc, xy[0], xy[1], top, h, now_s)
-            state.last_seen_s, state.last_xy = now_s, xy
+            state.last_seen_s, state.last_xy, state.last_frame = now_s, xy, frame_idx
             if h > 0:
                 state.last_h = h
+            if state.rest and state.rest[-1][0] == now_s and det.get("box") is not None:
+                state.rest_box = tuple(round(float(v), 1) for v in det["box"])  # apoyado en su zona
 
             # Confirmacion: frames seguidos Y tiempo minimo con la misma ubicacion
             if location == state.candidate:
@@ -328,5 +442,6 @@ class ZoneEventEngine:
             if location is not OUTSIDE:
                 events.append(ZoneEvent(zone=location, event_type="entrada", **event_args))
 
+        events.extend(self._detect_vanished(detections, seen_ids, now_s))
         self._forget_old_tracks(now_s)
         return events

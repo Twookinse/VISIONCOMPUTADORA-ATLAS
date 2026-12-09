@@ -248,6 +248,7 @@ class KitchenAnalyzer:
                 "cy": y2,        # punto de apoyo: centro de la base
                 "top": y1,       # borde superior y altura: permiten detectar que se levanto
                 "h": y2 - y1,    # aunque siga sobre la mesa (ver ZoneEventEngine)
+                "box": (x1, y1, x2, y2),  # para marcar en la foto donde estaba si deja de verse
             })
 
         new_events = self.engine.update(detections, frame_idx, fps, width, height)

@@ -180,8 +180,9 @@ def test_cambio_de_id_al_levantar_cuenta_la_salida():
 
 
 def test_no_hereda_de_otra_clase():
+    # El Vaso esta a 90 px de donde estaba la jarra (no ocupa su lugar): se prueba solo el cambio de ID
     frames = hold(2, box(1, 300, 520)) + [[]] * 10 + hold(2, box(2, 300, 430, cls="Vaso"))
-    assert run(frames)[0] == []
+    assert run(frames, vanish_seconds=None)[0] == []
 
 
 def test_no_hereda_de_un_objeto_que_sigue_visible():
@@ -191,7 +192,77 @@ def test_no_hereda_de_un_objeto_que_sigue_visible():
 
 def test_no_hereda_despues_del_tiempo_limite():
     frames = hold(2, box(1, 300, 520)) + [[]] * 300 + hold(2, box(2, 300, 430))
-    assert run(frames, lost_seconds=2.0)[0] == []
+    assert run(frames, lost_seconds=2.0, vanish_seconds=None)[0] == []
+
+
+# ---------------------------------------------------------------------
+# Levantado que se pierde en el aire (regla 7)
+# ---------------------------------------------------------------------
+def start_lift(tid, x, base, h=80):
+    """La jarra empieza a subir (30 px = 0,375 alturas: menos que lo que pide la regla 6) y se pierde."""
+    return hold(0.2, box(tid, x, base - 30, h))
+
+
+def test_se_pierde_subiendo_y_vuelve_cuenta_levantado_y_devuelto():
+    # Caso real (COCINA 1, 353-359 s): la jarra blanca sube 0,6 s, el detector la pierde y no la
+    # ve en la mano 5 s mientras la vierten; reaparece en su lugar con otro ID.
+    frames = hold(3, box(1, 300, 800)) + start_lift(1, 300, 800) + [[]] * (5 * SEC) + hold(3, box(2, 302, 805))
+    events, engine = run(frames)
+    assert kinds(events) == [("mesa", "salida"), ("mesa", "entrada")]
+    assert engine.tracked_count == 1
+
+
+def test_la_salida_tiene_la_hora_en_que_dejo_de_verse():
+    engine = ZoneEventEngine([mesa], min_frames=3)
+    frames = hold(3, box(1, 300, 800)) + start_lift(1, 300, 800) + [[]] * (3 * SEC)
+    events = [e for i, dets in enumerate(frames) for e in engine.update(dets, i, FPS, W, H)]
+    last_seen = 3 * SEC + int(0.2 * SEC) - 1
+    assert [(e.event_type, e.time_s) for e in events] == [("salida", round(last_seen / FPS, 2))]
+    assert events[0].frame == last_seen
+
+
+def test_desaparecer_sin_moverse_no_cuenta():
+    # Caso real (validacion COCINA 1, 0-290 s): una persona se para delante de la mesa y tapa
+    # varios objetos quietos unos segundos; o el detector deja de ver un cuchillo que sigue ahi.
+    # Sin exigir movimiento daba 24 eventos falsos en ese tramo.
+    frames = hold(3, box(1, 300, 800)) + [[]] * (5 * SEC) + hold(3, box(2, 302, 805))
+    assert run(frames)[0] == []
+
+
+def test_perdida_corta_no_cuenta():
+    frames = hold(3, box(1, 300, 800)) + start_lift(1, 300, 800) + [[]] * int(1.5 * SEC) + hold(3, box(2, 302, 805))
+    assert run(frames)[0] == []
+
+
+def test_objeto_que_parpadea_no_cuenta_al_desaparecer():
+    # Caso real (quieta_cocina_2b): una jarra con detecciones debiles se ve 1 de cada 3 cuadros
+    # y luego deja de verse unos segundos sin que nadie la toque.
+    blink = [[box(1, 300, 800)] if i % 3 == 0 else [box(9, 700, 700)] for i in range(3 * SEC)]
+    frames = blink + hold(4, box(9, 700, 700))
+    assert run(frames)[0] == []
+
+
+def test_si_otro_objeto_ocupa_su_lugar_no_cuenta():
+    # Caso real (levantar_jarra): un "Vaso" falso aparece sobre la jarra levantada, se mueve con
+    # ella y desaparece cuando la jarra vuelve a su lugar: ahi hay un objeto, no se llevaron nada.
+    vaso = hold(3, box(1, 300, 800, h=30, cls="Vaso")) + hold(0.2, box(1, 300, 788, h=30, cls="Vaso"))
+    frames = vaso + hold(4, box(2, 300, 815, h=60))
+    assert [e for e in run(frames)[0] if e[0] == 1] == []
+
+
+def test_si_la_caja_de_otro_objeto_tapa_su_lugar_no_cuenta():
+    # Un objeto grande (ej. un taper sostenido delante) tapa la jarra 4 s justo cuando se movia;
+    # su centro esta lejos pero su caja cubre el lugar: no se puede saber si la jarra sigue ahi.
+    big = {"track_id": 7, "class_name": "Taper", "cx": 400, "cy": 900, "top": 600, "h": 300,
+           "box": (250, 600, 550, 900)}
+    frames = hold(3, box(1, 300, 800)) + start_lift(1, 300, 800) + hold(4, big) + hold(3, box(1, 300, 800))
+    assert [e for e in run(frames)[0] if e[0] == 1] == []
+
+
+def test_desaparicion_sin_altura_no_aplica():
+    # Sin top/h (motor generico) no hay posicion de reposo: la regla 7 no se usa
+    frames = [[{"track_id": 1, "class_name": "Jarra", "cx": 300, "cy": 800}]] * (3 * SEC) + [[]] * (4 * SEC)
+    assert run(frames)[0] == []
 
 
 # ---------------------------------------------------------------------

@@ -12,6 +12,9 @@ Nex (con ruido de camara y recompresion JPEG):
 - levantar_jarra: una jarra real se levanta sobre la Mesa de Centro (sin salir
   del poligono) y se devuelve.
 - mano_tapa_base: una mano tapa la mitad inferior de una jarra quieta.
+- jarra_en_la_mano_v4 / _v2: tramos del video REAL de COCINA 1 (con jarras_nex_v4 y v2) en que una
+  persona agarra una jarra de la Mesa de Centro, la vierte 5-6 s sin que el detector la vea y la
+  devuelve (regla 7 del motor: levantado por desaparicion).
 
 La grabacion se reproduce a traves del mismo KitchenAnalyzer y motor de eventos
 que usa el sistema. Si se cambia la logica de conteo, estas pruebas dicen si
@@ -79,6 +82,28 @@ def test_escena_quieta_no_genera_registros(escena):
 
 def test_mano_que_tapa_la_base_no_es_levantamiento():
     assert replay("mano_tapa_base") == []
+
+
+def test_jarra_que_se_pierde_al_agarrarla_v4_limite_conocido():
+    # Video real (COCINA 1 VIDEO 1, 296-312 s): el senor agarra la jarra de tapa naranja y la vierte
+    # 6 s; el detector la pierde EN EL MISMO INSTANTE en que la agarra (no llega a verse moverse).
+    # Conteo manual: lev 302, dev 308. LIMITE CONOCIDO de la regla 7: sin movimiento previo no se
+    # distingue de una persona que la tapa, asi que no se cuenta. Si esta prueba falla porque ahora
+    # se cuenta la salida, verificar que no volvieron los falsos del tramo 0-290 s y actualizarla.
+    events = replay("jarra_en_la_mano_v4")
+    assert [e for e in events if e[1] == "salida"] == []
+    # La unica "entrada" es la jarra blanca de al lado, cuya caja crece y cruza el borde del
+    # poligono (problema anterior a la regla 7, anotado en CLAUDE.md)
+    assert [(c, t) for c, t, _, _ in events] == [("Jarra", "entrada")]
+
+
+def test_jarra_que_se_pierde_en_la_mano_v2():
+    # Video real (COCINA 1 VIDEO 1, 348-362 s): la jarra blanca sube 0,6 s, se pierde y se vierte 5 s.
+    # Conteo manual: lev 353, dev 359. Antes de la regla 7: ningun evento.
+    events = replay("jarra_en_la_mano_v2")
+    assert [(c, t, z) for c, t, z, _ in events] == [("Jarra", "salida", "Mesa de Centro"),
+                                                    ("Jarra", "entrada", "Mesa de Centro")]
+    assert 4.5 <= events[0][3] <= 6.0 and 10.5 <= events[1][3] <= 12.0
 
 
 def test_levantar_jarra_sobre_la_mesa():

@@ -185,6 +185,7 @@ def save_event_snapshot(frame, results, event, zones, snapshots_dir, camera_id, 
     action_txt = "LEVANTADO (Salida)" if event.event_type == "salida" else "DEVUELTO (Entrada)"
 
     # Resaltar la caja del objeto exacto que disparo el evento
+    drawn = False
     if results is not None and results.boxes is not None and results.boxes.id is not None:
         for box in results.boxes:
             if int(box.id[0]) == event.track_id:
@@ -198,7 +199,14 @@ def save_event_snapshot(frame, results, event, zones, snapshots_dir, camera_id, 
                     color,
                     scale=0.65,
                 )
+                drawn = True
                 break
+    spot = getattr(event, "spot", None)
+    if not drawn and spot:
+        # Levantado que ya no se ve (se lo llevaron en la mano): marcar el lugar donde estaba
+        x1, y1, x2, y2 = [int(v) for v in spot]
+        cv2.rectangle(snap, (x1, y1), (x2, y2), color, 3, cv2.LINE_AA)
+        _draw_label(snap, f"{event.class_name} #{event.track_id} - estaba aqui", x1, y1 - 6, color, scale=0.65)
 
     # Encabezado informativo superior
     h, w = snap.shape[:2]
