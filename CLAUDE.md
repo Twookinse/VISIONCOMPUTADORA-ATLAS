@@ -18,7 +18,8 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
   modelo por defecto. Ya lo cambió a v2 (copiado de la rama de datos con `git archive` + `Expand-Archive`).
 - Último trabajo (9/12): diagnóstico evento por evento del conteo real (COCINA 1 VIDEO 1, 296–420 s): recall
   0/14 con v2 y v4; 10 de los 14 eventos nunca llegan al motor como detección dentro de una zona (ver
-  "Diagnóstico evento por evento"). Antes: `scripts/extraer_perdidos.py` (fotos de objetos que el detector pierde).
+  "Diagnóstico evento por evento"). Luego regla 7 del motor (levantado que se pierde en el aire): 0/14 → 2/14,
+  sin falsos nuevos en validación. Antes: `scripts/extraer_perdidos.py` (fotos de objetos que el detector pierde).
 
 ## Comandos que se le dan al usuario (Windows / PowerShell)
 
@@ -40,7 +41,7 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
 | `dashboard/` | React + Vite. **`dashboard/dist` se sube al repo**: tras cambiar `dashboard/src`, `npm run build` y commitear dist. |
 | `app/` | App de escritorio: `servidor.py` (supervisor, logs), `abrir_nex.pyw` (ícono), `detener_nex.pyw`. |
 | `instalar/` | Instalador Windows (`instalar.ps1`: solo ASCII, compatible con PowerShell 5.1). |
-| `tools/` | **Herramientas de medición** (banco de pruebas, grabar salida del detector, trazar cajas, evaluar/inspeccionar modelos). |
+| `tools/` | **Herramientas de medición** (banco de pruebas, grabar salida del detector, reproducir una grabación por el motor sin el modelo, trazar cajas, evaluar/inspeccionar modelos). |
 | `training/` | Notebook de Colab (generado por `build_notebook.py`; hay un test que exige que esté al día). |
 | `docs/GUIA_INSTALACION.md`, `dashboard/public/guia.html` | Guía de instalación y guía de uso (botón Ayuda). |
 
@@ -53,6 +54,17 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
 - Salir/entrar de una zona también exige que la caja se haya desplazado (no solo su base).
 - Cambio de ID: solo hereda estado si reaparece a ≤ 1,5 tamaños del objeto (antes 15% de la diagonal: tapers
   vecinos heredaban estado y daban salida+entrada falsas).
+- **Levantado que se pierde en el aire (regla 7, 9/12)**: un objeto quieto en una zona (≥ 1 s) que **ya se
+  estaba moviendo** al dejar de verse (centro y borde superior corridos > 0,35 alturas de su reposo) y no se ve
+  ≥ 2 s, sin ningún objeto detectado en su lugar ni caja ajena que lo tape, cuenta "levantado" a la hora en que
+  se dejó de ver; al reaparecer en su lugar y apoyarse, "devuelto". La foto marca "estaba aquí". Un objeto
+  levantado que vuelve con otro ID conserva su posición de reposo → la devolución sale a su hora real (antes
+  ~2 s tarde). Motivo: el detector no ve las jarras en la mano (ver "Diagnóstico evento por evento").
+  **Sin exigir movimiento NO sirve**: en la validación (COCINA 1, 0–290 s, v2) daba 24 eventos falsos por ≤ 1
+  real (personas que tapan objetos > 2 s, cuchillo y jarra de licuadora que el detector deja de ver sin que
+  nadie los toque, un corte de la señal 36–72 s). Tampoco sirvieron: exigir verse en ≥ 70% de los cuadros
+  (redundante con el movimiento) ni recordar 120 s los objetos levantados (solo agregaba una "devolución"
+  dudosa de una bolsa). Límite: no cuenta un objeto que se pierde en el mismo instante en que lo agarran.
 - Cajas duplicadas de la misma clase (una ≥ 70% dentro de otra): se queda la de mayor confianza.
 - Confirmación: ≥ 3–4 frames **y** ≥ **0,25 s**. Banco: 0,15 s → registros falsos; 0,35 s o más → se pierde la
   mitad de los levantamientos (el detector pierde el objeto en el aire tras ~0,3 s).
@@ -68,6 +80,15 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
    **quietas 0 falsos/20, levantamientos 4/8 (1 evento de más), mano 0 falsos/4**.
    Confirmado de nuevo en diciembre (4/8). Con los mismos videos reescalados a 16:9 (1280×720, como las
    cámaras) da 2/8: el banco cuadrado no subestima al modelo por el formato.
+   Con la regla 7 (9/12, reproduciendo cajas grabadas en la PC del usuario; motor anterior → nuevo):
+   v2 cuadrado 4/8 (1 de más) → 4/8 (1); v2 16:9 3/8 (1) → 4/8 (1) (en esta PC v2 16:9 daba 3/8, no 2/8);
+   v4 cuadrado 0/8 → 1/8; **v4 16:9 4/8 (2) → 5/8 (2)**. Quietas 0/20 y mano 0/4 en todos. El banco
+   oficial (`banco_pruebas.py evaluar`, v2 16:9, motor nuevo) da lo mismo que la reproducción, evento por evento.
+3. **Tramos reales**: grabar con `tools/grabar_detector.py` (una vez por modelo y tramo) y reproducir con
+   `tools/reproducir_grabacion.py` (segundos, sin el modelo; da los mismos eventos que `run_counting.py`) +
+   `scripts/count_validator.py`. Grabaciones en `output/grabaciones/` (solo en la PC del usuario): COCINA 1
+   VIDEO 1 0–290, 290–425 (tramo del conteo manual) y 420–490 s, con v2 y v4. Validar SIEMPRE en un tramo que
+   no se usó para ajustar y revisar a ojo cada evento nuevo (los tramos sin conteo manual no miden recall).
 
 ## Modelo
 
@@ -158,9 +179,12 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   - **Botella (297/300)**: detectada solo 0,4 s (292 s); luego la tapa la cabeza de la señora hasta que la
     levanta. v2 no la detecta nunca. Su base queda fuera del polígono (franja del fondo de la mesa).
   - **Vasos de vidrio del fondo (380/382)**: detectados a ratos como "Jarra" (IDs de < 1 s), fuera de toda zona.
-  - **Falso "Taper salida 314,8 s" (v2)**: es una bolsa que la señora sostiene en el aire (detectada como Taper)
-    que heredó por cambio de ID el estado del taper vecino tapado por su brazo (radio 1,5 × el tamaño MAYOR,
-    168 px; alturas 112 vs 68 px) y como su base estaba fuera del polígono → "salida".
+  - **"Taper salida 314,8 s" (v2)**: es la señora levantando una **bolsa de verduras** de la Mesa de Centro, que
+    el modelo llama "Taper" (id30 apoyada → id32 en el aire, hereda bien su estado). El motor hizo lo correcto;
+    el error es de CLASE (bolsa ≠ taper). (Corrección: primero se atribuyó a que heredaba el estado del taper
+    vecino id11; no es así, id30 estaba más cerca. Un cambio de ID "más estricto" (tamaño parecido, radio según
+    el tamaño menor) se probó y se descartó: no quitaba este evento y rompía `quieta_cocina_2`, donde la misma
+    jarra se detecta con una caja corta y otra alta.)
   - Pérdidas largas con reaparición en el mismo lugar (IoU ≥ 0,3), v4: las 2 jarras reales (6,3 y 5,3 s) y 2
     tapers/bolsas de la señora (16 y 7,7 s); v2: 1 jarra real y 6 tapers/bolsas. "Dejó su lugar" (1 − correlación
     del parche) da 0,45–0,92 en las jarras reales, pero 0,13–0,69 en los tapers/bolsas manipulados: no separa
@@ -169,6 +193,17 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
     y `_v4`): v2 lev 0/8, dev 0/6 + 1 Taper salida (clase no anotada); v4 lev 0/8, dev 1/6 (la casualidad).
     Reproducir las grabaciones `output/grabaciones/COCINA_1_VIDEO_1_290-425s_*.json.gz` por KitchenAnalyzer da
     exactamente los mismos eventos → sirve para medir cambios del motor en segundos, sin correr el modelo.
+- **Arreglos del motor (9/12, aprobados B y C)**:
+  - **C (cambio de ID más estricto): descartado.** Su motivo era el Taper de 314,8 s, que resultó ser otra cosa
+    (ver la corrección arriba), y rompía `quieta_cocina_2`.
+  - **B → regla 7 estricta** (ver "Conteo: reglas"). Tramo manual 296–420 s: v2 lev 0/8 → 1/8, dev 0/6 → 1/6
+    (jarra blanca 353/359; queda el Taper/bolsa de 314,75 s); v4 lev 0/8 → 1/8, dev 1/6 → 2/6 (la misma jarra +
+    la casualidad de 307,9 s). La jarra naranja (302/308) NO se recupera: se pierde en el mismo instante en que
+    la agarran. Validación sin ningún evento nuevo, ni falso ni real: 0–290 s (v2 y v4) y 420–490 s (v2 y v4).
+    La primera versión (sin exigir movimiento) recuperaba las 2 jarras (4/14 con v4) pero daba 24 falsos en
+    0–290 s: se descartó por eso.
+  - Conclusión: el motor ya no puede recuperar más; **10 de los 14 eventos dependen del modelo** (jarra de
+    licuadora nunca detectada, jarras invisibles en la mano, botella y vasos del fondo).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
@@ -191,15 +226,15 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 
 ## Próximos pasos sugeridos (por impacto)
 
-0. **PRIORIDAD ACTUAL — arreglar el conteo real** (diagnóstico hecho, ver "Diagnóstico evento por evento";
-   conteo manual ya en `tests/ground_truth/conteo_manual.json`). Propuestas por impacto, pendientes del visto
-   bueno del usuario: (A) datos: etiquetar la jarra de licuadora (en su base y en la mano) y jarras en la mano
-   vertiendo, con cuadros de OTROS minutos (no de 290–420 s, que es el tramo de medida); (B) motor: "levantado por
-   desaparición" (objeto en reposo en una zona que deja de verse ≥ ~2 s y vuelve a su lugar → lev + dev) con más
-   memoria para objetos levantados; (C) motor: cambio de ID más estricto (tamaño parecido, radio según el tamaño
-   menor) → quita el falso Taper de v2; (D) zona Mesa de Centro: confirmar con el usuario si la franja del fondo
-   (jarra blanca, botella, vasos) es parte de la mesa. Medir antes/después con pytest, banco (`output/banco` y
-   `output/banco_169`), `count_validator.py` en 290–420 s, y validar en un tramo distinto contado por el usuario.
+0. **PRIORIDAD ACTUAL — datos para el modelo** (el motor ya dio lo que podía: regla 7, ver "Arreglos del
+   motor"). (A) Etiquetar la **jarra de licuadora** (en su base del mueble del fondo y en la mano vertiendo), las
+   **jarras en la mano vertiendo** y las **bolsas** (hoy salen como "Taper") con cuadros de OTROS minutos/videos,
+   no de 290–420 s de COCINA 1 VIDEO 1 (es el tramo de medida). `extraer_perdidos.py` no sirve para la licuadora
+   (nunca se detecta): hay que sacar cuadros a mano. (D) Zona Mesa de Centro: confirmar con el usuario si la
+   franja del fondo (jarra blanca, botella, vasos) es parte de la mesa. Pedir al usuario el conteo manual de otro
+   tramo (con todas las clases, también tapers/bolsas) para medir recall fuera del tramo de ajuste.
+   Problema conocido aparte: la jarra blanca (307,9 s, v4) "entra" a la zona cuando su caja crece y su base
+   cruza el borde del polígono, sin moverse.
 1. **El detector pierde objetos levantados** (4 de 8 levantamientos simulados no se cuentan porque el objeto
    desaparece en el aire; tapers de ~21 px). Es el mayor límite. Solución: más imágenes de jarras/tapers **en la
    mano** y siendo trasladados; Roboflow v3 con "Fit (black edges)" en vez de "Stretch"; probar `imgsz=960`.
