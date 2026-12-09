@@ -13,9 +13,15 @@ con ruido de camara y recompresion JPEG, y mide el conteo completo
 
 Resultados de referencia (modelo jarras_nex_v2.pt, version 096d6fd):
     quietas 0 falsos en 20 | levantamientos 4/8 (1 evento de mas) | mano 0 falsos en 4
+    jarras_nex_v3.pt (dataset v2 + 58 fotos de objetos perdidos): levantamientos 4/8 (0 de mas)
+
+Los cuadros del dataset estan estirados a 512x512 (preprocesamiento "Stretch" de Roboflow). Para
+comparar un modelo entrenado con "Fit" (sin deformar) usar --16x9: devuelve los cuadros a 1280x720,
+la forma de las camaras. Referencia --16x9: v2 levantamientos 2/8.
 
 Uso:
     python tools/banco_pruebas.py generar --dataset datasets/nex_roboflow --salida output/banco
+    python tools/banco_pruebas.py generar --dataset datasets/nex_roboflow --salida output/banco_169 --16x9
     python tools/banco_pruebas.py evaluar --salida output/banco --modelo models/custom/jarras_nex_v2.pt
     python tools/banco_pruebas.py evaluar ... --min-seconds 0.15 --solo-fuertes --tipo levantar
 
@@ -52,8 +58,10 @@ def camera_noise(frame, rng):
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)
 
 
-def write(path, frames, seed):
+def write(path, frames, seed, tamano=None):
     rng = np.random.default_rng(seed)
+    if tamano:  # (ancho, alto): devolver los cuadros estirados del dataset a la forma de la camara
+        frames = [cv2.resize(f, tamano, interpolation=cv2.INTER_CUBIC) for f in frames]
     h, w = frames[0].shape[:2]
     wr = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (w, h))
     for f in frames:
@@ -61,7 +69,7 @@ def write(path, frames, seed):
     wr.release()
 
 
-def generate(dataset, out):
+def generate(dataset, out, tamano=None):
     import yaml
 
     out.mkdir(parents=True, exist_ok=True)
@@ -75,7 +83,7 @@ def generate(dataset, out):
     for _, lst in sorted(by_video.items()):  # 4 cuadros de cada uno de los 5 videos
         for p in lst[:: max(1, len(lst) // 4)][:4]:
             name = f"quieta_{k:02d}"
-            write(out / f"{name}.mp4", [cv2.imread(str(p))] * (8 * FPS), k)
+            write(out / f"{name}.mp4", [cv2.imread(str(p))] * (8 * FPS), k, tamano)
             meta[name] = {"cam": cam_of(p.name), "tipo": "quieta", "cuadro": p.name}
             k += 1
     objs = []  # jarras y tapers apoyados en una zona
@@ -131,7 +139,7 @@ def generate(dataset, out):
             frames = [frame] * 60 + [hand] * 45 + [frame] * 90
             name = f"mano_{i:02d}"
             meta[name] = {"cam": cam, "tipo": "mano", "clase": kind, "cuadro": p.name}
-        write(out / f"{name}.mp4", frames, 100 + i)
+        write(out / f"{name}.mp4", frames, 100 + i, tamano)
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(f"{len(meta)} escenas en {out}")
 
@@ -194,6 +202,8 @@ def main():
     g = sub.add_parser("generar")
     g.add_argument("--dataset", required=True, help="Carpeta del dataset de Roboflow (con data.yaml)")
     g.add_argument("--salida", required=True)
+    g.add_argument("--16x9", dest="formato_169", action="store_true",
+                   help="Videos de 1280x720 (como las camaras) en vez de 512x512 estirados")
     e = sub.add_parser("evaluar")
     e.add_argument("--salida", required=True)
     e.add_argument("--modelo", required=True)
@@ -202,7 +212,7 @@ def main():
     e.add_argument("--tipo", choices=["quieta", "levantar", "mano"], default=None)
     args = parser.parse_args()
     if args.accion == "generar":
-        generate(Path(args.dataset), Path(args.salida))
+        generate(Path(args.dataset), Path(args.salida), (1280, 720) if args.formato_169 else None)
     else:
         evaluate(Path(args.salida), args.modelo, args.min_seconds, args.solo_fuertes, args.tipo)
 

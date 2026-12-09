@@ -19,10 +19,13 @@ MERGE_SCRIPT = ROOT / "scripts" / "merge_dataset_classes.py"
 MAPPING = ROOT / "config" / "class_mapping.json"
 
 # Version del dataset en Roboflow y nombre del modelo que se entrena con ella.
-# v1 del dataset -> jarras_nex_v2.pt (clases fusionadas). v2 del dataset (8/12/2026: + 58 fotos de
-# objetos que el modelo perdia, de scripts/extraer_perdidos.py) -> jarras_nex_v3.pt
-VERSION_ROBOFLOW = 2
-MODELO_NUEVO = "jarras_nex_v3"
+# v1 del dataset -> jarras_nex_v2.pt (clases fusionadas, en uso).
+# v2 del dataset (+ 58 fotos de objetos perdidos, scripts/extraer_perdidos.py) -> jarras_nex_v3.pt:
+#    igual a v2 (banco 4/8, test mAP50 0.742 vs 0.740) y 50% mas parpadeos en el video real. Descartado.
+# v3 del dataset: las mismas imagenes con "Fit (black edges) 640x640" en vez de "Stretch 512x512"
+#    (sin deformar, como se ve en la inferencia) -> jarras_nex_v4.pt
+VERSION_ROBOFLOW = 3
+MODELO_NUEVO = "jarras_nex_v4"
 MODELO_ACTUAL = "jarras_nex_v2"
 
 
@@ -52,7 +55,7 @@ Este notebook:
 1. Descarga el dataset de Roboflow (`nex-cocina-oficial` version {version}, formato YOLOv11).
 2. **Fusiona las clases en 21** (`Jarra1..Jarra5` -> `Jarra`, `Persona1..6` -> `Persona`, etc.) sin volver a
    etiquetar. Las fotos nuevas ya vienen con los nombres generales (`Jarra`, `Persona`) y se conservan.
-3. Entrena YOLO11 con la misma receta que `{actual}.pt` (asi la diferencia viene de las fotos nuevas).
+3. Entrena YOLO11 con la misma receta que `{actual}.pt`: la diferencia viene del dataset (version {version}).
 4. Lo compara con el modelo actual (`{actual}.pt`) sobre las **mismas** imagenes de validacion y prueba.
 5. Descarga el modelo nuevo como `{nuevo}.pt`.
 
@@ -113,7 +116,7 @@ la celda las muestra por nombre: revisa que no sea una clase con etiquetas reale
 ## 3. Entrenar
 
 - `PESOS_INICIALES = "yolo11n.pt"` entrena desde el modelo base de Ultralytics, igual que `{actual}.pt`.
-  Con la misma receta, la comparacion mide el efecto de las fotos nuevas.
+  Con la misma receta, la comparacion mide el efecto de los cambios del dataset.
 - Con GPU T4 tarda aproximadamente 15-30 minutos.
 """),
         code("""

@@ -116,6 +116,14 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   Auto Label, gasta créditos). El proyecto tiene una clase vacía "." → el notebook fusiona con `--drop-unmapped`.
   Notebook listo para entrenar `jarras_nex_v3` con la misma receta que v2 y compararlos en val/test.
   Decisión: entrenar ya con COCINA 1 para validar el método antes de etiquetar COCINA 2 y ALMACÉN.
+- **Resultado jarras_nex_v3 (dataset v2, 9/12)**: NO mejora, se sigue con v2. Colab val mAP50 0,793→0,807,
+  test 0,740→0,742 (Jarra test 0,873→0,777, Jarra Licuadora val 0,962→0,840: pocas instancias, ruido); mejor
+  época 38/78. Banco 4/8 igual (0 eventos de más vs 1). Video real: dejaron su lugar 14→13, parpadeos
+  147→221 (+50%). Las 58 fotos son ~5% del train: poco volumen. Ojo: val/test (52/26 fotos originales) casi no
+  tienen objetos en la mano → no miden el objetivo; falta un test de "objetos en la mano".
+  Siguiente experimento (sin etiquetar): versión 3 del dataset con **"Fit (black edges)" 640×640** en vez de
+  "Stretch 512×512" (el entrenamiento deformaba 16:9 → cuadrado y la inferencia no) → `jarras_nex_v4` (notebook
+  listo). Compararlo con el banco **`--16x9`** (cuadros a 1280×720; v2 da 2/8 ahí), no con el cuadrado estirado.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
