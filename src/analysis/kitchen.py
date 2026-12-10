@@ -100,6 +100,19 @@ DEFAULT_JAR_CLASSES = [
     "Productos Culinarios",
 ]
 
+# Superposicion (sobre la caja mas chica) a partir de la cual dos cajas de la misma
+# clase se consideran el mismo objeto
+DUPLICATE_OVERLAP = 0.7
+
+
+def _overlap_of_smaller(a, b):
+    """Interseccion dividida por el area de la caja mas chica (1.0 = una dentro de la otra)."""
+    iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return (iw * ih) / smaller if smaller > 0 else 0.0
+
+
 # Clases que suman en el indicador principal de Jarras
 JAR_ONLY_CLASSES = {"Jarra", "Jarra Licuadora", "jarra"}
 
@@ -127,9 +140,11 @@ class KitchenAnalyzer:
         jar_classes: Lista opcional de clases normalizadas a monitorear.
             Si es None, monitorea todas las clases movibles (ignorando fijos/personas).
         min_frames: Frames consecutivos para confirmar un cambio de zona.
+        **engine_options: Ajustes opcionales del motor de eventos (margin_ratio,
+            lost_seconds, reid_max_dist_ratio). Ver ZoneEventEngine.
     """
 
-    def __init__(self, zones, jar_classes=None, min_frames=3):
+    def __init__(self, zones, jar_classes=None, min_frames=3, **engine_options):
         if jar_classes is None:
             self.monitor_all_movable = True
             self.jar_classes = set(DEFAULT_JAR_CLASSES)
@@ -147,7 +162,7 @@ class KitchenAnalyzer:
         rest_zones = [z for z in zones if z.zone_type.lower() == "reposo"]
         self.zones = rest_zones if rest_zones else list(zones)
 
-        self.engine = ZoneEventEngine(self.zones, min_frames=min_frames)
+        self.engine = ZoneEventEngine(self.zones, min_frames=min_frames, **engine_options)
         self.events = []
 
     @property
@@ -204,7 +219,7 @@ class KitchenAnalyzer:
             return []
 
         height, width = results.orig_shape
-        detections = []
+        candidates = []
         for box in results.boxes:
             raw_name = class_names[int(box.cls[0])]
             clean_name = normalize_class_name(raw_name)
@@ -212,13 +227,28 @@ class KitchenAnalyzer:
                 continue
             if not self.monitor_all_movable and clean_name not in self.jar_classes:
                 continue
-            # Punto de apoyo: centro de la base inferior del objeto
-            x1, _, x2, y2 = box.xyxy[0].tolist()
+            x1, y1, x2, y2 = box.xyxy[0].tolist()
+            conf = float(box.conf[0]) if getattr(box, "conf", None) is not None else 1.0
+            candidates.append((conf, clean_name, int(box.id[0]), (x1, y1, x2, y2)))
+
+        detections = []
+        kept = []
+        for conf, name, track_id, (x1, y1, x2, y2) in sorted(candidates, key=lambda c: -c[0]):
+            # Caja duplicada del mismo objeto (una casi dentro de otra, misma clase): se descarta la
+            # de menor confianza. El detector a veces marca el mismo objeto con una caja corta y una
+            # alta, y el tracker las seguia como dos objetos.
+            if any(k_name == name and _overlap_of_smaller((x1, y1, x2, y2), k_box) >= DUPLICATE_OVERLAP
+                   for k_name, k_box in kept):
+                continue
+            kept.append((name, (x1, y1, x2, y2)))
             detections.append({
-                "track_id": int(box.id[0]),
-                "class_name": clean_name,
+                "track_id": track_id,
+                "class_name": name,
                 "cx": (x1 + x2) / 2,
-                "cy": y2,
+                "cy": y2,        # punto de apoyo: centro de la base
+                "top": y1,       # borde superior y altura: permiten detectar que se levanto
+                "h": y2 - y1,    # aunque siga sobre la mesa (ver ZoneEventEngine)
+                "box": (x1, y1, x2, y2),  # para marcar en la foto donde estaba si deja de verse
             })
 
         new_events = self.engine.update(detections, frame_idx, fps, width, height)

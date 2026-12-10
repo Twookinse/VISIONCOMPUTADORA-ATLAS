@@ -8,7 +8,7 @@ NEX_DB_URL (util para pruebas automatizadas).
 
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -89,11 +89,22 @@ def _ensure_camera_id_columns(engine):
             """))
 
 
+def _sqlite_pragmas(dbapi_conn, _record):
+    """WAL: varias camaras pueden escribir eventos mientras el Dashboard lee, sin bloquearse."""
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.execute("PRAGMA busy_timeout=15000")
+    cur.close()
+
+
 def create_session_factory(db_path=None):
     """Crea o reutiliza el motor SQLAlchemy, inicializa las tablas y devuelve SessionLocal."""
     url = get_db_url(db_path)
     if url not in _ENGINES:
-        engine = create_engine(url, connect_args={"check_same_thread": False})
+        engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 15})
+        if url.startswith("sqlite") and ":memory:" not in url:
+            event.listen(engine, "connect", _sqlite_pragmas)
         from src.db import models  # noqa: F401
         Base.metadata.create_all(bind=engine)
         _ensure_camera_id_columns(engine)

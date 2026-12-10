@@ -1,6 +1,10 @@
 {
-  "descripcion": "Configuracion central de las camaras del karaoke Nex. Al llevar el sistema al local, solo pega el enlace rtsp_url de cada camara (o guardalo desde el Dashboard).",
-  "modelo_default": "models/custom/jarras_nex_v1.pt",
+  "descripcion": "PLANTILLA. El servidor crea config/cameras.json (ignorado por Git) a partir de este archivo la primera vez que arranca. Los enlaces RTSP (con usuario y clave del DVR) se guardan solo en config/cameras.json, desde el Dashboard (Guardar RTSP) o editandolo a mano. Nunca pongas claves reales en esta plantilla.",
+  "modelo_default": "models/custom/jarras_nex_v4.pt",
+  "monitoreo_automatico": true,
+  "max_fps_por_camara": 4,
+  "_ayuda": "monitoreo_automatico: al encender el sistema, cuenta solo en todas las camaras con 'activa': true y enlace RTSP. max_fps_por_camara: imagenes analizadas por segundo en cada camara (4 es seguro en una PC sin tarjeta grafica; usa scripts/verificar_sistema.py para medir tu PC). dias_conservar_fotos: las fotos de evidencia mas antiguas se borran solas.",
+  "dias_conservar_fotos": 90,
   "camaras": [
     {
       "id": "cocina_1",
