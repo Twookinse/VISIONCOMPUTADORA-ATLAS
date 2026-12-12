@@ -23,10 +23,12 @@ MAPPING = ROOT / "config" / "class_mapping.json"
 # v2 del dataset (+ 58 fotos de objetos perdidos, scripts/extraer_perdidos.py) -> jarras_nex_v3.pt:
 #    igual a v2 (banco 4/8, test mAP50 0.742 vs 0.740) y 50% mas parpadeos en el video real. Descartado.
 # v3 del dataset: las mismas imagenes con "Fit (black edges) 640x640" en vez de "Stretch 512x512"
-#    (sin deformar, como se ve en la inferencia) -> jarras_nex_v4.pt
-VERSION_ROBOFLOW = 3
-MODELO_NUEVO = "jarras_nex_v4"
-MODELO_ACTUAL = "jarras_nex_v2"
+#    (sin deformar, como se ve en la inferencia) -> jarras_nex_v4.pt (en uso desde el 9/12)
+# v4 del dataset: v3 + 200 fotos de manipulacion (scripts/extraer_manipulacion.py: jarras en la mano,
+#    jarra de licuadora, bolsas sin caja), mismo "Fit (black edges) 640x640" -> jarras_nex_v5.pt
+VERSION_ROBOFLOW = 4
+MODELO_NUEVO = "jarras_nex_v5"
+MODELO_ACTUAL = "jarras_nex_v4"
 
 
 PARAMETROS = {"version": VERSION_ROBOFLOW, "nuevo": MODELO_NUEVO, "actual": MODELO_ACTUAL}
