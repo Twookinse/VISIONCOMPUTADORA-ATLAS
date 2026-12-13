@@ -15,9 +15,12 @@ Reglas:
 2. Confirmacion por frames Y por tiempo. Un cambio solo se confirma si se
    mantiene min_frames frames seguidos y al menos min_seconds (0.25 s; elegido
    con un banco de pruebas: 0.15 s genera registros falsos y 0.35 s pierde la
-   mitad de los levantamientos en que el detector pierde el objeto). Asi el
-   comportamiento es el mismo analizando 20 imagenes por segundo (video) o 4
-   (camara en vivo), y una caja que parpadea no genera eventos.
+   mitad de los levantamientos en que el detector pierde el objeto). Asi una caja
+   que parpadea no genera eventos, analizando 20 imagenes por segundo (video) u 8
+   (camara en vivo). Ojo: con pocas imagenes por segundo el motor ve al objeto
+   subiendo en 1-2 cuadros antes de que el detector lo pierda y no puede contarlo
+   (banco 16:9: 4/s -> 1/8 levantamientos, 7,5/s -> 4/8); por eso en vivo se
+   analizan 8 por camara (DEFAULT_MAX_FPS en src/api/main.py).
 
 3. Margen en los bordes (margin_ratio). Para SALIR de su zona el objeto debe
    alejarse del borde un margen minimo.

@@ -172,7 +172,12 @@ logger = logging.getLogger("nex.api")
 
 # Un monitor por camara (cuentan en paralelo) mas uno para demos con videos grabados
 live_monitors = CameraMonitorPool(snapshots_dir=SNAPSHOTS_DIR)
-DEFAULT_MAX_FPS = 4.0  # Imagenes analizadas por segundo y por camara (pensado para CPU)
+# Imagenes analizadas por segundo y por camara. Con menos de ~6 el conteo pierde la mayoria de los
+# levantamientos (el detector ve el objeto subiendo solo 0,3-0,7 s antes de perderlo): banco 16:9 con
+# jarras_nex_v5, 4/s -> 1/8, 6/s -> 3/8, 7,5/s -> 4/8. La PC del local (Ryzen 5 5500U, sin tarjeta
+# grafica) analiza 8-9/s por camara con 3 camaras a la vez; si no alcanza, cada camara analiza menos
+# (siempre la imagen mas reciente: no se atrasa).
+DEFAULT_MAX_FPS = 8.0
 pipeline_job = VideoAnalysisJobs(snapshots_dir=SNAPSHOTS_DIR, output_dir=OUTPUT_DIR)
 
 

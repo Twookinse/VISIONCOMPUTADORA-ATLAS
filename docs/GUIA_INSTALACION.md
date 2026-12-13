@@ -136,7 +136,7 @@ En `config\cameras.json`:
 
 | Opción | Qué hace | Valor sugerido |
 |---|---|---|
-| `max_fps_por_camara` | Imágenes analizadas por segundo en cada cámara | El que recomienda `verificar_sistema.py` (4 es seguro) |
+| `max_fps_por_camara` | Imágenes analizadas por segundo en cada cámara | `8` (el que recomienda `verificar_sistema.py`; con menos de 6 se pierden levantamientos) |
 | `monitoreo_automatico` | Contar solo al iniciar | `true` |
 | `dias_conservar_fotos` | Días que se guardan las fotos de evidencia | `90` |
 | `modelo_default` | Modelo YOLO | `models/custom/jarras_nex_v2.pt` |
@@ -192,6 +192,6 @@ borra los datos ni la configuración.
 | El ícono no abre nada | `output\logs\supervisor.log` y `errores_servidor.log`. Prueba `Iniciar_Nex.bat` (modo diagnóstico con consola) para ver el error. |
 | "El puerto 8000 está ocupado" | Otro programa usa el puerto. Ciérralo o define `NEX_PORT=8001` en `.env`. |
 | Una cámara siempre RECONECTANDO | Prueba el enlace en VLC; revisa IP, usuario, clave, canal y que la PC esté en la red del DVR. |
-| La PC va muy lenta | Baja `max_fps_por_camara` (por ejemplo a 2) o usa el flujo secundario de las cámaras. |
+| La PC va muy lenta | Nex Vision usa casi todo el procesador a propósito (analizar menos imágenes hace que se pierdan levantamientos). Si molesta, baja `max_fps_por_camara` a 6, no menos, o usa la PC solo para Nex Vision. |
 | Conteos raros en una cámara | Revisa las fotos de evidencia y que las zonas sigan alineadas (sección 3). |
 | Recuperar datos | Copia un archivo de `output\respaldos\` sobre `output\nex_vision.db` con el sistema detenido. |

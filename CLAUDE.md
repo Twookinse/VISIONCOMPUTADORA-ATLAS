@@ -67,6 +67,8 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   (redundante con el movimiento) ni recordar 120 s los objetos levantados (solo agregaba una "devolución"
   dudosa de una bolsa). Límite: no cuenta un objeto que se pierde en el mismo instante en que lo agarran.
 - Cajas duplicadas de la misma clase (una ≥ 70% dentro de otra): se queda la de mayor confianza.
+- **Ritmo de análisis**: en vivo, 8 imágenes por segundo por cámara (con 4 el banco cuenta 1/8 levantamientos;
+  con 6–7,5, 3–4/8; ver "HALLAZGO CLAVE" abajo). Medir siempre al ritmo en vivo con `--fps-analisis`.
 - Confirmación: ≥ 3–4 frames **y** ≥ **0,25 s**. Banco: 0,15 s → registros falsos; 0,35 s o más → se pierde la
   mitad de los levantamientos (el detector pierde el objeto en el aire tras ~0,3 s).
 - ByteTrack en dos etapas (detecciones 0,10–0,25 solo continúan objetos ya seguidos): 4/8 levantamientos
@@ -252,6 +254,11 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   63 ms medidos antes eran con otra carga.) Banco 16:9 con v5 por ritmo: 4 → 1/8, 6 → 3/8, 7,5 → 4/8, 10 → 3/8,
   30 → 4/8 (0 falsos en todos). Video real a 7,5: 2 reales (353,73/359,33) + casualidad 308,53 + par Taper falso
   109/114; 420–490 nada (a 10 y 20 sí cuenta 452/458). El salto grande está entre 4 y 6 cuadros/s.
+  **Decisión (13/12): el modo en vivo analiza 8 cuadros/s por cámara** (`DEFAULT_MAX_FPS = 8` en
+  `src/api/main.py`, plantilla `cameras.example.json`). `verificar_sistema.py` ahora mide las cámaras EN
+  PARALELO (un modelo por cámara, como en vivo), recomienda hasta 8 sin margen y avisa si la PC da < 6 o si
+  el valor configurado es < 6. En la PC del local: 8,7 cuadros/s por cámara con 3 cámaras. Sin verificar con
+  cámaras reales (720p a 1000 KB/s, más compresión que los videos 1080p del DVR).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 

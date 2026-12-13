@@ -23,6 +23,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 OK, WARN, FAIL = "[ OK ]", "[AVISO]", "[FALTA]"
+# Imagenes por segundo y por camara: por debajo de MIN_FPS_CONTEO el conteo pierde la mayoria de los
+# levantamientos (banco 16:9, jarras_nex_v5: 4/s -> 1/8, 6/s -> 3/8, 7,5/s -> 4/8); mas de 8 no mejora.
+MIN_FPS_CONTEO = 6.0
+MAX_FPS_RECOMENDADO = 8.0
 results = []
 
 
@@ -138,20 +142,40 @@ def measure_speed(model_path, n_cameras):
     import numpy as np
     from ultralytics import YOLO
 
-    model = YOLO(str(model_path))
-    frame = (np.random.default_rng(0).random((720, 1280, 3)) * 255).astype("uint8")
-    for _ in range(3):  # calentamiento
-        model.predict(frame, imgsz=640, verbose=False)
-    n = 15
-    start = time.perf_counter()
-    for _ in range(n):
-        model.predict(frame, imgsz=640, verbose=False)
-    ms = (time.perf_counter() - start) * 1000 / n
+    import threading
+
     cameras = max(1, n_cameras)
-    # Usar como maximo ~60% de la capacidad para dejar margen al resto del sistema
-    recommended = max(1, min(10, int(0.6 * 1000 / ms / cameras)))
-    report(OK, f"Velocidad: {ms:.0f} ms por imagen ({1000 / ms:.1f} imagenes/s en total)",
-           f"Recomendado para {cameras} camara(s): max_fps_por_camara = {recommended}")
+    frame = (np.random.default_rng(0).random((720, 1280, 3)) * 255).astype("uint8")
+    # Un modelo por camara, todas a la vez (como el monitoreo en vivo: un hilo por camara)
+    models = [YOLO(str(model_path)) for _ in range(cameras)]
+    for model in models:
+        for _ in range(3):  # calentamiento
+            model.predict(frame, imgsz=640, verbose=False)
+    counts = [0] * cameras
+    end = time.perf_counter() + 8
+
+    def work(k):
+        while time.perf_counter() < end:
+            models[k].predict(frame, imgsz=640, verbose=False)
+            counts[k] += 1
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(cameras)]
+    start = time.perf_counter()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    per_camera = min(counts) / (time.perf_counter() - start)
+    # Sin margen: si la PC no alcanza, cada camara analiza menos (siempre la imagen mas reciente).
+    # Hasta 8: mas no mejora el conteo en el banco y deja la PC sin respiro.
+    recommended = max(1, min(int(MAX_FPS_RECOMENDADO), int(per_camera)))
+    detail = f"Recomendado para {cameras} camara(s): max_fps_por_camara = {recommended}"
+    if per_camera < MIN_FPS_CONTEO:
+        report(WARN, f"Velocidad: {per_camera:.1f} imagenes/s por camara con {cameras} camara(s) a la vez",
+               f"{detail}. Con menos de {MIN_FPS_CONTEO:g} por camara se pierden la mayoria de los "
+               "levantamientos: usa menos camaras o una PC mas potente.")
+    else:
+        report(OK, f"Velocidad: {per_camera:.1f} imagenes/s por camara con {cameras} camara(s) a la vez", detail)
     return recommended
 
 
@@ -194,10 +218,15 @@ def main():
     if not args.sin_velocidad:
         n_cams = sum(1 for c in cameras if (c.get("rtsp_url") or "").strip() and c.get("activa", True)) or len(cameras)
         recommended = measure_speed(model_path, n_cams)
-        configured = cfg.get("max_fps_por_camara", 4)
-        if recommended and configured and configured > recommended:
-            report(WARN, f"max_fps_por_camara = {configured} es alto para esta PC",
-                   f"Bajalo a {recommended} en config/cameras.json para no saturar la CPU.")
+        configured = cfg.get("max_fps_por_camara", MAX_FPS_RECOMENDADO)
+        if configured and float(configured) < MIN_FPS_CONTEO and recommended and recommended >= MIN_FPS_CONTEO:
+            report(WARN, f"max_fps_por_camara = {configured} es bajo",
+                   f"Con menos de {MIN_FPS_CONTEO:g} imagenes por segundo se pierden levantamientos: "
+                   f"subelo a {recommended} en config/cameras.json.")
+        elif recommended and configured and float(configured) > recommended:
+            report(OK, f"max_fps_por_camara = {configured}",
+                   f"Esta PC analiza unas {recommended} por camara: cada camara analizara las que alcance "
+                   "(siempre la imagen mas reciente, sin atrasarse).")
 
     print("=" * 64)
     fails, warns = results.count(FAIL), results.count(WARN)
