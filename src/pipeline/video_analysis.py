@@ -186,8 +186,9 @@ def analyze_video(request, snapshots_dir, tracker_factory=Tracker, capture_facto
                     results = tracker.track(frame)
                     new_events = analyzer.update(results, tracker.class_names, frame_idx, fps)
                     for ev in new_events:
+                        ev_frame, ev_results = analyzer.take_evidence(ev, frame, results)
                         ev.snapshot_file = save_event_snapshot(
-                            frame, results, ev, analyzer.zones, snapshots_dir, request.camera_id, tag=tag
+                            ev_frame, ev_results, ev, analyzer.zones, snapshots_dir, request.camera_id, tag=tag
                         )
                     progress.events = len(analyzer.events)
                     progress.jars_lifted = analyzer.lifted
@@ -198,6 +199,15 @@ def analyze_video(request, snapshots_dir, tracker_factory=Tracker, capture_facto
                     on_progress(progress)
         except KeyboardInterrupt:
             cancelled = True  # Ctrl+C en la consola: se guarda lo contado hasta ahora
+        # Eventos que todavia esperaban el filtro de pares (ver src/analysis/kitchen.py)
+        for ev in analyzer.flush():
+            ev_frame, ev_results = analyzer.take_evidence(ev, None, None)
+            if ev_frame is not None:
+                ev.snapshot_file = save_event_snapshot(
+                    ev_frame, ev_results, ev, analyzer.zones, snapshots_dir, request.camera_id, tag=tag
+                )
+        progress.events = len(analyzer.events)
+        progress.jars_lifted = analyzer.lifted
     finally:
         cap.release()
 

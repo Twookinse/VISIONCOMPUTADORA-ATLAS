@@ -71,6 +71,7 @@ def replay(name, **analyzer_options):
         boxes = [_Box(class_ids[d[1]], d[0], d[2:6], d[6]) for d in frame]
         if boxes:
             analyzer.update(_Results(boxes, shape), dict(enumerate(names)), i, data["fps"])
+    analyzer.flush()  # como el sistema al terminar un video
     return [(e.class_name, e.event_type, e.zone, e.time_s) for e in analyzer.events]
 
 

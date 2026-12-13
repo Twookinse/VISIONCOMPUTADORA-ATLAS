@@ -74,6 +74,10 @@ def reproducir(data, hasta=None, traza=False, **opciones_motor):
                 previo[id(s)] = actual
             for e in nuevos:
                 print(f"{e.time_s:8.2f}  *** {e.event_type.upper()} {e.class_name} id{e.track_id} ({e.zone})")
+    analyzer.flush()  # eventos que todavia esperaban el filtro de pares
+    if traza:
+        for a, b in analyzer.cancelled:
+            print(f"   anulados (par): {a.time_s} {a.event_type} id{a.track_id} / {b.time_s} {b.event_type} id{b.track_id}")
     return analyzer, ultimo
 
 

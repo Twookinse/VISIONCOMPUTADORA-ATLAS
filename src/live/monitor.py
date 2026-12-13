@@ -270,6 +270,11 @@ class LiveMonitor:
                 self._loop_live(session, reader, tracker, analyzer, run_id, run_mode)
             else:
                 self._loop_file(session, cap, fps, tracker, analyzer, run_id, run_mode)
+            # Eventos que todavia esperaban el filtro de pares (ver src/analysis/kitchen.py)
+            pending = analyzer.flush()
+            if pending:
+                self._save_events(session, None, None, pending, analyzer, run_id, run_mode,
+                                  max(ev.frame for ev in pending))
         except Exception as exc:  # noqa: BLE001 - se informa en el Dashboard
             session.error = mask_text(str(exc), session.source)
             logger.error("Error en la camara %s: %s", session.camera_id, session.error)
@@ -376,8 +381,9 @@ class LiveMonitor:
         db = self._db()
         try:
             for ev in new_events:
-                ev.snapshot_file = save_event_snapshot(
-                    frame, results, ev, analyzer.zones, self.snapshots_dir, session.camera_id,
+                ev_frame, ev_results = analyzer.take_evidence(ev, frame, results)
+                ev.snapshot_file = "" if ev_frame is None else save_event_snapshot(
+                    ev_frame, ev_results, ev, analyzer.zones, self.snapshots_dir, session.camera_id,
                     tag=session.tag,
                 )
                 db.add(KitchenEvent(

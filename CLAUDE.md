@@ -67,6 +67,13 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   (redundante con el movimiento) ni recordar 120 s los objetos levantados (solo agregaba una "devolución"
   dudosa de una bolsa). Límite: no cuenta un objeto que se pierde en el mismo instante en que lo agarran.
 - Cajas duplicadas de la misma clase (una ≥ 70% dentro de otra): se queda la de mayor confianza.
+- **Pares casi simultáneos (13/12, `KitchenAnalyzer`, `PAIR_WINDOW_S = 1.0`)**: un levantado y un devuelto del
+  mismo tipo de objeto, en la misma zona y a ≤ 1,5 tamaños, a menos de 1 s, se anulan los dos (el detector marca
+  la jarra quieta con dos cajas, entera y solo tapa, y el seguimiento salta). Cada evento espera 1 s antes de
+  registrarse; la foto sigue siendo del cuadro del evento (`take_evidence`); al terminar un video o detener una
+  cámara se llama `flush()`. Medido con v5: anula los pares falsos de 297 s (a 20 y 10 cuadros/s; en la demo del
+  usuario, 292,15/292,2) y no toca ningún evento real; banco 16:9 igual (4/8, 0 de más) a 30 y a 8 cuadros/s.
+  Aprobado "por ahora": quitarlo si no convence (`pair_window_s=None`).
 - **Ritmo de análisis**: en vivo, 8 imágenes por segundo por cámara (con 4 el banco cuenta 1/8 levantamientos;
   con 6–7,5, 3–4/8; ver "HALLAZGO CLAVE" abajo). Medir siempre al ritmo en vivo con `--fps-analisis`.
 - Confirmación: ≥ 3–4 frames **y** ≥ **0,25 s**. Banco: 0,15 s → registros falsos; 0,35 s o más → se pierde la

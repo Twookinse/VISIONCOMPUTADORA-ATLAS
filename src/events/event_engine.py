@@ -365,6 +365,13 @@ class ZoneEventEngine:
     # -----------------------------------------------------------------
     # API publica
     # -----------------------------------------------------------------
+    def track_position(self, track_id):
+        """Ultima posicion conocida de un objeto: (x, base, altura), o None si no se lo recuerda."""
+        state = self._tracks.get(track_id)
+        if state is None:
+            return None
+        return float(state.last_xy[0]), float(state.last_xy[1]), float(state.last_h or 0.0)
+
     @property
     def tracked_count(self):
         """Cantidad de objetos en memoria (util para monitoreo y pruebas)."""
