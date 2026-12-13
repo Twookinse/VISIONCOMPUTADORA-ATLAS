@@ -275,6 +275,27 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   PARALELO (un modelo por cámara, como en vivo), recomienda hasta 8 sin margen y avisa si la PC da < 6 o si
   el valor configurado es < 6. En la PC del local: 8,7 cuadros/s por cámara con 3 cámaras. Sin verificar con
   cámaras reales (720p a 1000 KB/s, más compresión que los videos 1080p del DVR).
+- **Seguidor visual de jarras (13/12): probado y DESCARTADO** (rama `claude/seguidor-jarras`, commit 25b9446, no
+  fusionar). Flujo óptico propio (MedianFlow; OpenCV 5 no trae CSRT/KCF) desde la última caja de una jarra quieta
+  que el detector pierde con una persona al lado; "levantada" si se aleja > 0,6 alturas 0,25 s con colores
+  parecidos (histograma H-S). Solo jarras, v5: COCINA 1 0–490 con colores ≥ 0,5 no recupera la jarra naranja
+  (cabeza de la señora en el recuadro; una jarra transparente toma los colores del fondo) y agrega un par falso
+  106,7/107,75 (sigue la cabeza del señor); con ≥ 0,2 detecta la naranja (301,35, real) pero se anula con una
+  "devolución" de la jarra blanca vecina y deja 106,7 falso. COCINA 2 0–474: sin cambios. Mismo dilema que la
+  regla 8: lo que recupera el caso real también se pega a las personas.
+  Grabaciones nuevas (v5, 20 cuadros/s): COCINA 1 0–490 continuo, COCINA 2 VIDEO 1 0–474 (y VIDEO 2 y 3 completos).
+  En COCINA 2 VIDEO 1 completo, solo jarras: 298,15 lev, 301,05 dev, 325,95 lev, 345,3 dev, 373,25 lev.
+- **Segunda ronda de etiquetado, solo jarras (13/12)**: `scripts/extraer_jarras_en_mano.py` (usa las grabaciones del
+  detector + el video). "mano": jarra quieta ≥ 1 s que se pierde con una persona al lado y cuyo lugar queda a la
+  vista (sin persona delante ≥ 50%) y cambiado (1 − correlación ≥ 0,1); fotos a 0,5/1/1,6/2,4/3,2 s. "licuadora":
+  personas en la zona donde el modelo ve "Licuadora". "confusion": "Jarra" que dura < 1 s. Proponer la caja de la
+  jarra con flujo óptico se probó y no sirve (sigue a la persona que pasa). Paquete armado:
+  `output/para_etiquetar/jarras/20261213-144102` = 139 fotos (100 mano, 27 licuadora, 12 confusiones; COCINA 1 sin
+  285–490 s + COCINA 2 videos 1–3). Revisión a ojo de una muestra: ~la mitad de las "mano" muestran de verdad la
+  jarra en la mano (COCINA 2 videos 2–3: cocina llena, manos trabajando sobre objetos chicos); por eso el LEEME pide
+  marcar TODAS las jarras visibles en cada foto. Siguiente: el usuario etiqueta → versión 5 del dataset (Fit 640,
+  mismos aumentos) → `jarras_nex_v6` con la receta de v5 → medir igual que v5 (banco 16:9 a 30 y 8 cuadros/s, tramo
+  manual, validación 0–285 y 420–490, COCINA 2 a ojo).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
