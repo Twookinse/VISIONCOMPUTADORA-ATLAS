@@ -205,6 +205,17 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
     0–290 s: se descartó por eso.
   - Conclusión: el motor ya no puede recuperar más; **10 de los 14 eventos dependen del modelo** (jarra de
     licuadora nunca detectada, jarras invisibles en la mano, botella y vasos del fondo).
+- **Resultado jarras_nex_v5 (dataset v4 = v3 + ~200 fotos de manipulación, Fit 640, 12/12): mejora chica, mixta.**
+  Colab (vs v4): test mAP50 0,717→0,725, Jarra test 0,814→0,865, Jarra Licuadora 0,495→0,272 (solo 2–5
+  instancias en val/test: ruido). extraer_perdidos 5 min: dejaron su lugar 9→11, parpadeos 186→158.
+  Banco 16:9 (motor con regla 7): v4 5/8 (2 de más) → **v5 4/8 (0 de más)**, quietas 0/20, mano 0/4.
+  Tramo manual 290–420: v5 lev 1/8 (353,6), dev 1/6 (309,9 = la jarra naranja volviendo, real) + 1 par falso
+  lev/dev Jarra 297,05/297,3 (0,25 s entre sí); v4 lev 1/8, dev 2/6 (353/359 + la casualidad de 307,9).
+  Validación revisada a ojo: 420–490 (nunca usado para entrenar) v5 cuenta **jarra blanca lev 452,0 / dev 458,7
+  REAL** (v4: nada); 0–290 v5 cuenta Jarra Licuadora lev 236,65 en el lavadero (REAL, primera vez que se
+  detecta; ese tramo sí aportó fotos al entrenamiento) y un par Taper 109,4/113,75 probablemente falso (la cabeza
+  del señor tapa el taper, que sigue en su lugar). Total eventos reales contados: v4 2 → v5 5; falsos: v4 1 → v5 4.
+  En la mano sigue sin ver la jarra naranja (0/100 cuadros) y ve poco la blanca (13/100, v4 2/100).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
