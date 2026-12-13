@@ -216,6 +216,16 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   detecta; ese tramo sí aportó fotos al entrenamiento) y un par Taper 109,4/113,75 probablemente falso (la cabeza
   del señor tapa el taper, que sigue en su lugar). Total eventos reales contados: v4 2 → v5 5; falsos: v4 1 → v5 4.
   En la mano sigue sin ver la jarra naranja (0/100 cuadros) y ve poco la blanca (13/100, v4 2/100).
+  **Decisión (12/12): el sistema usa v5** (`config/cameras.json` local; respaldo en
+  `output/respaldos/cameras.json.antes_v5`). La plantilla y `FALLBACK_MODEL` siguen en v4.
+- **Regla 8 "lugar vacío" (12/12): probada y DESCARTADA** (rama `claude/lugar-vacio`, commit 275cb28, no
+  fusionar). Contaba "levantado" si un objeto quieto deja de verse con una persona al lado y luego su lugar
+  queda a la vista y con la imagen cambiada (1 − correlación ≥ 0,1) durante 1 s. Con v5 e imágenes del video:
+  tramo manual +3 eventos y 0 aciertos (un balde que sigue en su lugar, una bolsa, un vaso 4 s antes del
+  conteo manual); validación +1 falso (vaso rojo que sigue en su lugar). Los objetos que siguen ahí dan 0,10–0,27
+  de cambio porque el parche de referencia incluye a la persona que se acerca; con umbral 0,35 no queda nada útil.
+  La jarra naranja (302 s) falla por otra causa: al moverse la señora reaparece la jarra blanca vecina y hereda
+  su estado (cambio de ID a ≤ 1,5 tamaños) → el motor nunca la da por perdida.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
