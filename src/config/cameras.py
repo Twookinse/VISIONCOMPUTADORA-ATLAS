@@ -22,6 +22,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 CAMERAS_CONFIG_PATH = PROJECT_ROOT / "config" / "cameras.json"
 CAMERAS_EXAMPLE_PATH = PROJECT_ROOT / "config" / "cameras.example.json"
 FALLBACK_MODEL = "models/custom/jarras_nex_v4.pt"  # Modelo actual (21 clases, dataset "Fit 640")
+# Clases que se registran ("clases_contadas" en config/cameras.json). Solo jarras: en los videos
+# reales (COCINA 1 y 2, jarras_nex_v5) 8 de los 10 registros falsos eran tapers, botellas y bolsas
+# (personas trabajando encima o el modelo confundiendo verduras con tapers); las jarras dieron 5 de 5
+# correctos en COCINA 1 y 2-3 de 4 en COCINA 2. Los demas objetos se siguen igual, pero no se registran.
+DEFAULT_COUNTED_CLASSES = ["Jarra", "Jarra Licuadora"]
 
 # Varios hilos leen la configuracion (camaras, mantenimiento, API) mientras el
 # Dashboard puede estar guardando un enlace RTSP: se serializa el acceso.
@@ -77,6 +82,20 @@ def get_default_model(path=None):
     """
     model = (load_cameras_config(path).get("modelo_default") or "").strip()
     return model or FALLBACK_MODEL
+
+
+def get_counted_classes(path=None):
+    """Clases que se registran ("clases_contadas" en config/cameras.json).
+
+    Sin la opcion: solo jarras (DEFAULT_COUNTED_CLASSES). "todas" (o una lista vacia): None = todas.
+    """
+    value = load_cameras_config(path).get("clases_contadas", DEFAULT_COUNTED_CLASSES)
+    if value is None or (isinstance(value, str) and value.strip().lower() == "todas"):
+        return None
+    if isinstance(value, str):
+        value = [value]
+    classes = [str(c).strip() for c in value if str(c).strip()]
+    return classes or None
 
 
 def get_cameras(path=None):

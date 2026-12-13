@@ -174,7 +174,8 @@ def evaluate(out, model, min_seconds=None, solo_fuertes=False, tipo=None, fps_an
         req = AnalysisRequest(camera_id=m["cam"], source=str((out / f"{name}.mp4").resolve()),
                               zones_file=f"config/zones/{m['cam']}.json", model=str(Path(model).resolve()),
                               tracker="config/trackers/bytetrack_cocina.yaml",
-                              skip_frames=max(1, round(FPS / fps_analisis)) if fps_analisis else 0)
+                              skip_frames=max(1, round(FPS / fps_analisis)) if fps_analisis else 0,
+                              count_classes=None)  # todas las clases: el banco tambien levanta tapers
         ev = analyze_video(req, snapshots_dir=out / "fotos", tracker_factory=factory)["eventos"]
         kinds = [(e["class_name"], e["event_type"]) for e in ev]
         if m["tipo"] in ("quieta", "mano"):

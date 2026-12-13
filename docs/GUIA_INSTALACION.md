@@ -138,6 +138,7 @@ En `config\cameras.json`:
 |---|---|---|
 | `max_fps_por_camara` | Imágenes analizadas por segundo en cada cámara | `8` (el que recomienda `verificar_sistema.py`; con menos de 6 se pierden levantamientos) |
 | `monitoreo_automatico` | Contar solo al iniciar | `true` |
+| `clases_contadas` | Objetos que se registran | `["Jarra", "Jarra Licuadora"]` (`"todas"` registra también tapers, botellas, etc., con muchos registros falsos) |
 | `dias_conservar_fotos` | Días que se guardan las fotos de evidencia | `90` |
 | `modelo_default` | Modelo YOLO | `models/custom/jarras_nex_v2.pt` |
 | `"activa"` (en cada cámara) | `false` para no contar esa cámara | `true` |

@@ -23,6 +23,7 @@ import cv2
 import numpy as np
 
 from src.analysis.kitchen import KitchenAnalyzer
+from src.config.cameras import get_counted_classes
 from src.db.database import PROJECT_ROOT, create_session_factory
 from src.db.models import KitchenEvent, PipelineRun, MODE_DEMO, MODE_LIVE
 from src.detection.tracker import Tracker
@@ -262,7 +263,7 @@ class LiveMonitor:
             if session.stop_event.is_set():
                 return  # Se cambio de camara mientras cargaba el modelo
 
-            analyzer = KitchenAnalyzer(zones, jar_classes=None, min_frames=4)
+            analyzer = KitchenAnalyzer(zones, jar_classes=None, min_frames=4, count_classes=get_counted_classes())
             run_mode = MODE_LIVE if session.is_live else MODE_DEMO
             run_id = self._create_run(session, run_mode)
 

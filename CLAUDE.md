@@ -67,6 +67,15 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   (redundante con el movimiento) ni recordar 120 s los objetos levantados (solo agregaba una "devolución"
   dudosa de una bolsa). Límite: no cuenta un objeto que se pierde en el mismo instante en que lo agarran.
 - Cajas duplicadas de la misma clase (una ≥ 70% dentro de otra): se queda la de mayor confianza.
+- **Solo se registran jarras (13/12)**: `clases_contadas` en `config/cameras.json` (por defecto
+  `["Jarra", "Jarra Licuadora"]`, `DEFAULT_COUNTED_CLASSES` en `src/config/cameras.py`; `"todas"` = todas).
+  Los demás objetos se siguen igual (el motor los usa), pero sus eventos quedan en `analyzer.uncounted`. Motivo:
+  con v5, 8 de los 10 falsos de COCINA 1 (demo 0–490 s) y COCINA 2 VIDEO 1 eran tapers, botellas y bolsas
+  (personas encima; verduras tomadas por tapers). Solo jarras: COCINA 1 5/5 correctos (236,65 Jarra Licuadora,
+  309,9, 353,6, 452,0, 458,7); COCINA 2 260–400 s: 298,15 lev (dudoso: ya la traía en la mano), 301,05 dev
+  (real), 330,6 dev (FALSO: recipiente de vidrio que tapaba el brazo), 373,25 lev (real, "estaba aquí").
+  Las herramientas de medición (banco, `reproducir_grabacion.py`, `run_counting.py --contar-todas`) cuentan
+  todas las clases para comparar con lo anterior.
 - **Pares casi simultáneos (13/12, `KitchenAnalyzer`, `PAIR_WINDOW_S = 1.0`)**: un levantado y un devuelto del
   mismo tipo de objeto, en la misma zona y a ≤ 1,5 tamaños, a menos de 1 s, se anulan los dos (el detector marca
   la jarra quieta con dos cajas, entera y solo tapa, y el seguimiento salta). Cada evento espera 1 s antes de

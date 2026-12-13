@@ -23,7 +23,7 @@ from typing import Callable, List, Optional
 import cv2
 
 from src.analysis.kitchen import KitchenAnalyzer
-from src.config.cameras import FALLBACK_MODEL, get_default_model
+from src.config.cameras import FALLBACK_MODEL, get_counted_classes, get_default_model
 from src.db.database import PROJECT_ROOT
 from src.db.models import MODE_LIVE, MODE_TEST, MODE_VIDEO, save_report_to_db
 from src.detection.tracker import Tracker
@@ -56,6 +56,8 @@ class AnalysisRequest:
     max_seconds: float = 0.0      # 0 = hasta el final del video
     start_seconds: float = 0.0    # Segundo del video desde donde empezar
     classes: Optional[List[str]] = None
+    # Clases que se registran (config "clases_contadas"; por defecto solo jarras). None = todas.
+    count_classes: Optional[List[str]] = field(default_factory=get_counted_classes)
     video_start: Optional[datetime] = None  # Hora real de inicio de la grabacion
     start_estimated: bool = True
 
@@ -165,7 +167,8 @@ def analyze_video(request, snapshots_dir, tracker_factory=Tracker, capture_facto
             confidence=request.confidence,
             tracker_type=str(PROJECT_ROOT / request.tracker),
         )
-        analyzer = KitchenAnalyzer(zones, jar_classes=request.classes, min_frames=request.min_frames)
+        analyzer = KitchenAnalyzer(zones, jar_classes=request.classes, min_frames=request.min_frames,
+                                   count_classes=request.count_classes)
         tag = request.report_name if not request.is_live else f"{request.report_name}_{datetime.now():%Y%m%d-%H%M%S}"
         clock = _Clock()  # El tiempo de proceso no incluye la carga del modelo
 

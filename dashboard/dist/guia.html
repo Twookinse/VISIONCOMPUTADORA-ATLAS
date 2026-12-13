@@ -99,12 +99,17 @@
     <p>
       Nex Vision mira las 3 cámaras del local (<strong>Cocina 1</strong>, <strong>Cocina 2</strong> y
       <strong>Almacén</strong>) y anota solo, a cada momento, cuándo se <strong>levanta</strong> una jarra
-      u otro utensilio de su lugar y cuándo se <strong>devuelve</strong>. De cada movimiento guarda la hora,
+      (o la jarra de la licuadora) de su lugar y cuándo se <strong>devuelve</strong>. De cada movimiento guarda la hora,
       la cámara, el lugar (mesa, lavado, estante…) y <strong>una foto</strong> como evidencia.
     </p>
     <p>
       Con esos datos, el panel muestra cuántas jarras se usaron por hora, por turno y por jornada.
       Nadie tiene que anotar nada: el sistema cuenta mientras la PC esté encendida.
+    </p>
+    <p>
+      Por ahora cuenta <strong>solo jarras</strong>: con tapers, botellas y bolsas daba demasiados registros
+      falsos (las personas trabajan encima de ellos y las cámaras no los distinguen bien). El técnico puede
+      agregar otros objetos con la opción <code>clases_contadas</code> de la configuración.
     </p>
   </section>
 
@@ -132,7 +137,7 @@
       <tr><td><strong>Jarras levantadas</strong></td>
           <td>Cuántas veces se levantó una jarra en el período elegido. Debajo, cuántas se devolvieron.</td></tr>
       <tr><td><strong>Total objetos levantados</strong></td>
-          <td>Lo mismo, contando también tapers, ollas, vasos, botellas, etc.</td></tr>
+          <td>Lo mismo, sumando todos los objetos que se cuentan (hoy, solo jarras y la jarra de la licuadora).</td></tr>
       <tr><td><strong>Actividad por hora</strong></td>
           <td>Barras naranjas: objetos levantados. Barras verdes: devueltos. Sirve para ver las horas de más movimiento.</td></tr>
       <tr><td><strong>Resumen por tipo de objeto</strong></td>

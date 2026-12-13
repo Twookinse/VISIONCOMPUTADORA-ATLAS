@@ -159,7 +159,8 @@ class KitchenAnalyzer:
             lost_seconds, reid_max_dist_ratio). Ver ZoneEventEngine.
     """
 
-    def __init__(self, zones, jar_classes=None, min_frames=3, pair_window_s=PAIR_WINDOW_S, **engine_options):
+    def __init__(self, zones, jar_classes=None, min_frames=3, pair_window_s=PAIR_WINDOW_S, count_classes=None,
+                 **engine_options):
         if jar_classes is None:
             self.monitor_all_movable = True
             self.jar_classes = set(DEFAULT_JAR_CLASSES)
@@ -180,6 +181,10 @@ class KitchenAnalyzer:
         self.engine = ZoneEventEngine(self.zones, min_frames=min_frames, **engine_options)
         self.events = []             # eventos registrados (ya pasaron la espera)
         self.cancelled = []          # pares anulados (para revisar)
+        # Clases que se registran (None = todas). Los demas objetos se siguen igual (el motor los
+        # usa, p. ej. para saber si algo ocupa el lugar de una jarra), pero sus eventos no se registran.
+        self.count_classes = None if count_classes is None else {normalize_class_name(c) or c for c in count_classes}
+        self.uncounted = []          # eventos de clases que no se registran
         self.pair_window_s = pair_window_s
         self._pending = []           # (segundo en que aparecio, evento, (x, base, altura) o None)
         self._last_released = []
@@ -243,6 +248,15 @@ class KitchenAnalyzer:
             return True
         size = max(a_pos[2], b_pos[2])
         return size <= 0 or ((a_pos[0] - b_pos[0]) ** 2 + (a_pos[1] - b_pos[1]) ** 2) ** 0.5 <= PAIR_SIZE_FACTOR * size
+
+    def _counted(self, raw_events):
+        """Separa los eventos de clases que no se registran (quedan en self.uncounted)."""
+        if self.count_classes is None:
+            return raw_events
+        kept = []
+        for ev in raw_events:
+            (kept if ev.class_name in self.count_classes else self.uncounted).append(ev)
+        return kept
 
     def _add_pending(self, raw_events, now_s, image, results):
         for ev in raw_events:
@@ -332,7 +346,7 @@ class KitchenAnalyzer:
                 "box": (x1, y1, x2, y2),  # para marcar en la foto donde estaba si deja de verse
             })
 
-        new_events = self.engine.update(detections, frame_idx, fps, width, height)
+        new_events = self._counted(self.engine.update(detections, frame_idx, fps, width, height))
         if self.pair_window_s is None:
             self.events.extend(new_events)
             return new_events
@@ -349,6 +363,8 @@ class KitchenAnalyzer:
             "conteo_por_clase": self.counts_by_class(),
             "conteo_por_zona": self.counts_by_zone(),
             "clases_monitoreadas": sorted(self.jar_classes),
+            "clases_contadas": sorted(self.count_classes) if self.count_classes is not None else "todas",
+            "eventos_otras_clases": len(self.uncounted),
             "zonas": [z.name for z in self.zones],
             "eventos": [e.to_dict() for e in self.events],
         }

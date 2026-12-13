@@ -47,6 +47,9 @@ def parse_args():
                         help="Archivo de zonas (si se omite, se detecta segun la camara)")
     parser.add_argument("--tracker", default=DEFAULT_TRACKER,
                         help="Configuracion del tracker")
+    parser.add_argument("--contar-todas", action="store_true",
+                        help="Registrar todas las clases (por defecto, las de 'clases_contadas' en config/cameras.json: "
+                             "solo jarras)")
     parser.add_argument("--classes", nargs="+", default=None,
                         help="Clases especificas a monitorear (si se omite, monitorea todas las movibles)")
     parser.add_argument("--confidence", type=float, default=0.25,
@@ -95,6 +98,8 @@ def build_request(args):
         start_seconds=args.start_seconds,
         classes=args.classes,
     )
+    if args.contar_todas:
+        request.count_classes = None
     if not request.is_live:
         start, estimated = resolve_video_start(request.source, args.video_start)
         if args.video_start and estimated:

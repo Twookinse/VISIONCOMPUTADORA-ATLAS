@@ -4,6 +4,9 @@ Sirve para medir en segundos un cambio del motor de eventos (src/events/event_en
 tramo real: da los mismos eventos que scripts/run_counting.py con el mismo modelo y tramo (comprobado
 con COCINA 1 VIDEO 1, 290-420 s), porque reproduce las mismas cajas por el mismo KitchenAnalyzer.
 
+Registra TODAS las clases (como scripts/run_counting.py --contar-todas): es una herramienta de
+medicion. El sistema registra solo las de "clases_contadas" en config/cameras.json (jarras).
+
 Escribe un reporte *_conteo.json con el formato de run_counting.py, para compararlo con el conteo
 manual:
     python tools/reproducir_grabacion.py output/grabaciones/COCINA_1_VIDEO_1_290-425s_jarras_nex_v4.json.gz \\
