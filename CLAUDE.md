@@ -226,6 +226,24 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   de cambio porque el parche de referencia incluye a la persona que se acerca; con umbral 0,35 no queda nada útil.
   La jarra naranja (302 s) falla por otra causa: al moverse la señora reaparece la jarra blanca vecina y hereda
   su estado (cambio de ID a ≤ 1,5 tamaños) → el motor nunca la da por perdida.
+- **Resultado jarras_nex_v5s (mismo dataset v4, modelo base yolo11s, 12/12)**: Colab test mAP50 0,725→0,726,
+  Jarra Licuadora test 0,272→0,495 (2 instancias), Persona 0,890→0,853. A 20 cuadros/s (como el análisis de
+  videos): banco 16:9 **7/8 sin eventos de más** (v5 4/8); tramo manual 290–420: lev Botella 298,35 (real, primera
+  vez) y Jarra 353,3, dev 359,1 (reales) + la casualidad de 307,9 (jarra blanca), 0 falsos; 420–490: solo dev 458,7
+  (se le escapa el lev de 452); 0–290: el par Taper 109,7/113,8 (falso, lo tapa la cabeza) y Botella 288,25 (FALSO:
+  la tapa la cabeza de la señora; lo dan todos los modelos). Velocidad en la PC del local (Ryzen 5 5500U, CPU,
+  imgsz 640): **yolo11n 63 ms por cuadro, yolo11s 218 ms** → con 3 cámaras, v5s no llega a 2 cuadros/s por cámara.
+- **HALLAZGO CLAVE (12/12): el monitoreo en vivo analiza 4 cuadros/s por cámara (`DEFAULT_MAX_FPS` en
+  `src/api/main.py`) y TODAS las mediciones anteriores se hicieron a 20 (videos) o 30 (banco).** A 4 cuadros/s el
+  conteo casi desaparece: banco 16:9 v5 4/8 → **1/8**, v5s 7/8 → **1/8** (a 1,5 cuadros/s 0/8); quietas y mano
+  0 falsos. Video real (290–420 + 420–490), v5 por ritmo: 20 cuadros/s 4 reales + 2 falsos; **10 cuadros/s 5
+  reales (353,7/359,2, 310,0, 451,8/458,8) + 2 falsos (par 297,4)**; 6,7 cuadros/s 2 reales (+ casualidad 308,25);
+  4 cuadros/s 2 reales (353,75/359,75). v5s a 4 cuadros/s: 0 eventos. Causa: el detector ve el objeto subiendo
+  solo 0,3–0,7 s antes de perderlo; a 4 cuadros/s eso es 1–2 cuadros (no alcanza ni la elevación ni la regla 7).
+  Bajar `min_frames` (1–3) no cambia nada. Herramientas: `grabar_detector.py --fps-analisis N` y
+  `banco_pruebas.py evaluar --fps-analisis N`. **Conclusión: para el modo en vivo importa más analizar ~10
+  cuadros/s por cámara que un modelo más grande**; v5 (yolo11n) necesita ~2× de velocidad para 3 cámaras a
+  10 cuadros/s (30 × 63 ms > 1 s). v5s se descarta para esta PC.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
