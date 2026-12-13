@@ -244,6 +244,14 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   `banco_pruebas.py evaluar --fps-analisis N`. **Conclusión: para el modo en vivo importa más analizar ~10
   cuadros/s por cámara que un modelo más grande**; v5 (yolo11n) necesita ~2× de velocidad para 3 cámaras a
   10 cuadros/s (30 × 63 ms > 1 s). v5s se descarta para esta PC.
+- **Velocidad real y OpenVINO (12/12)**: OpenVINO 2026.5 (instalado en `.venv`, modelo exportado en
+  `models/custom/jarras_nex_v5_openvino_model/`, ignorado por git) **no acelera en este Ryzen 5 5500U**: 47 ms
+  vs 45 ms de PyTorch con 1 cámara, y con 3 cámaras en paralelo rinde peor (4–6 vs 8–9 cuadros/s). Medido sin
+  otras cargas, **PyTorch da 8–9 cuadros/s por cámara con 3 cámaras a la vez** (igual con 2, 3 o 6 hilos de
+  torch): el límite de 4 lo pone `verificar_sistema.py` (60% de la capacidad: 0,6 × 22 / 3 ≈ 4), no la PC. (Los
+  63 ms medidos antes eran con otra carga.) Banco 16:9 con v5 por ritmo: 4 → 1/8, 6 → 3/8, 7,5 → 4/8, 10 → 3/8,
+  30 → 4/8 (0 falsos en todos). Video real a 7,5: 2 reales (353,73/359,33) + casualidad 308,53 + par Taper falso
+  109/114; 420–490 nada (a 10 y 20 sí cuenta 452/458). El salto grande está entre 4 y 6 cuadros/s.
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
