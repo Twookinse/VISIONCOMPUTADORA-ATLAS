@@ -25,13 +25,18 @@ MAPPING = ROOT / "config" / "class_mapping.json"
 # v3 del dataset: las mismas imagenes con "Fit (black edges) 640x640" en vez de "Stretch 512x512"
 #    (sin deformar, como se ve en la inferencia) -> jarras_nex_v4.pt (en uso desde el 9/12)
 # v4 del dataset: v3 + 200 fotos de manipulacion (scripts/extraer_manipulacion.py: jarras en la mano,
-#    jarra de licuadora, bolsas sin caja), mismo "Fit (black edges) 640x640" -> jarras_nex_v5.pt
+#    jarra de licuadora, bolsas sin caja), mismo "Fit (black edges) 640x640" -> jarras_nex_v5.pt (en uso
+#    desde el 12/12: mas eventos reales, banco 4/8 sin eventos de mas).
+# jarras_nex_v5s: el MISMO dataset v4 con yolo11s (modelo base mas grande) en vez de yolo11n, para medir
+#    si un modelo mas grande ve mejor las jarras en la mano. En esta PC (Ryzen 5 5500U, CPU) tarda 218 ms
+#    por cuadro contra 63 ms de yolo11n.
 VERSION_ROBOFLOW = 4
-MODELO_NUEVO = "jarras_nex_v5"
-MODELO_ACTUAL = "jarras_nex_v4"
+MODELO_NUEVO = "jarras_nex_v5s"
+MODELO_ACTUAL = "jarras_nex_v5"
+PESOS_BASE = "yolo11s.pt"  # yolo11n.pt = el tamano de todos los modelos anteriores
 
 
-PARAMETROS = {"version": VERSION_ROBOFLOW, "nuevo": MODELO_NUEVO, "actual": MODELO_ACTUAL}
+PARAMETROS = {"version": VERSION_ROBOFLOW, "nuevo": MODELO_NUEVO, "actual": MODELO_ACTUAL, "pesos": PESOS_BASE}
 
 
 def _texto(text, plantilla):
@@ -57,7 +62,8 @@ Este notebook:
 1. Descarga el dataset de Roboflow (`nex-cocina-oficial` version {version}, formato YOLOv11).
 2. **Fusiona las clases en 21** (`Jarra1..Jarra5` -> `Jarra`, `Persona1..6` -> `Persona`, etc.) sin volver a
    etiquetar. Las fotos nuevas ya vienen con los nombres generales (`Jarra`, `Persona`) y se conservan.
-3. Entrena YOLO11 con la misma receta que `{actual}.pt`: la diferencia viene del dataset (version {version}).
+3. Entrena YOLO11 partiendo de `{pesos}` (los modelos anteriores usaban `yolo11n.pt`, el mas chico), con el
+   resto de la receta igual que `{actual}.pt`.
 4. Lo compara con el modelo actual (`{actual}.pt`) sobre las **mismas** imagenes de validacion y prueba.
 5. Descarga el modelo nuevo como `{nuevo}.pt`.
 
@@ -117,14 +123,15 @@ la celda las muestra por nombre: revisa que no sea una clase con etiquetas reale
         md("""
 ## 3. Entrenar
 
-- `PESOS_INICIALES = "yolo11n.pt"` entrena desde el modelo base de Ultralytics, igual que `{actual}.pt`.
-  Con la misma receta, la comparacion mide el efecto de los cambios del dataset.
-- Con GPU T4 tarda aproximadamente 15-30 minutos.
+- `PESOS_INICIALES = "{pesos}"` entrena desde ese modelo base de Ultralytics (`yolo11n.pt` es el mas chico y
+  rapido; `yolo11s.pt` es unas 3 veces mas grande). El resto de la receta es igual a la de `{actual}.pt`.
+- Con GPU T4 tarda aproximadamente 15-30 minutos con yolo11n y 30-60 minutos con yolo11s. Si Colab avisa que
+  se quedo sin memoria, cambia `batch=16` por `batch=8`.
 """),
         code("""
 from ultralytics import YOLO
 
-PESOS_INICIALES = "yolo11n.pt"
+PESOS_INICIALES = "{pesos}"
 EPOCAS = 150
 TAMANO_IMAGEN = 640
 
@@ -191,9 +198,8 @@ files.download("/content/{nuevo}.pt")
 ## 6. Usarlo en la PC del proyecto
 
 1. Copia `{nuevo}.pt` a `C:\\PROYECTOSIA\\VISIONCOMPUTADORA-ATLAS\\models\\custom\\`.
-2. Prueba primero sin cambiar nada del sistema, sobre el mismo video que antes:
-   `.venv\\Scripts\\python scripts\\extraer_perdidos.py --source "videos\\COCINA 1 VIDEO 1.mp4" --max-seconds 300 --model models\\custom\\{nuevo}.pt`
-   y compara cuantos objetos "dejaron su lugar" (con {actual}: 14).
+2. Antes de usarlo hay que medirlo con el banco de pruebas y el tramo del conteo manual (lo hace Claude con
+   `tools/banco_pruebas.py`, `tools/grabar_detector.py` y `tools/reproducir_grabacion.py`).
 3. Si mejora, en `config\\cameras.json` cambia `"modelo_default"` a `"models/custom/{nuevo}.pt"` y reinicia
    Nex Vision (menu Inicio -> Detener Nex Vision y abrir el icono). Para volver atras, deshaz ese cambio.
 
