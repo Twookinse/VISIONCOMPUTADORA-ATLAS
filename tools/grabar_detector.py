@@ -14,6 +14,10 @@ Uso:
         --modelo models/custom/jarras_nex_v2.pt --desde 290 --hasta 425
     -> output/grabaciones/COCINA_1_VIDEO_1_290-425s_jarras_nex_v2.json.gz
 
+Con --fps-analisis N analiza N cuadros por segundo de video, como el monitoreo EN VIVO (que analiza
+max_fps_por_camara = 4 por camara; con yolo11s y 3 camaras la PC del local no llega a 2). El tracker
+ve entonces lo mismo que en vivo. El archivo lleva "_Nfps" en el nombre.
+
 Formato: "frames" es una lista (un elemento por cuadro procesado) de
 [frame, segundo, [[track_id, clase, x1, y1, x2, y2, confianza], ...]]; track_id es -1 si el tracker
 no le asigno ID (detecciones sin seguir).
@@ -39,6 +43,8 @@ def main():
     p.add_argument("--hasta", type=float, default=0.0, help="Segundo donde terminar (0 = hasta el final)")
     p.add_argument("--salida", default="output/grabaciones")
     p.add_argument("--esperado", default="", help="Nota opcional (ej. conteo manual del tramo)")
+    p.add_argument("--fps-analisis", type=float, default=0.0,
+                   help="Cuadros analizados por segundo de video (como en vivo, ej. 4). 0 = igual que el conteo de videos")
     a = p.parse_args()
 
     from src.detection.tracker import Tracker
@@ -52,6 +58,8 @@ def main():
     fps = cap.get(cv2.CAP_PROP_FPS)
     fps = fps if fps and 1 <= fps <= 240 else 30.0
     skip = 3 if fps >= 45 else 1
+    if a.fps_analisis > 0:
+        skip = max(1, round(fps / a.fps_analisis))
     inicio = int(a.desde * fps)
     if inicio:
         cap.set(cv2.CAP_PROP_POS_FRAMES, inicio)
@@ -87,6 +95,8 @@ def main():
     out = ruta(a.salida)
     out.mkdir(parents=True, exist_ok=True)
     tramo = f"_{a.desde:g}-{a.hasta:g}s" if (a.desde or a.hasta) else ""
+    if a.fps_analisis > 0:
+        tramo += f"_{a.fps_analisis:g}fps"
     nombre = f"{Path(a.video).stem.replace(' ', '_')}{tramo}_{Path(a.modelo).stem}.json.gz"
     (out / nombre).write_bytes(gzip.compress(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()))
     print(f"{len(frames)} cuadros, {sum(len(f[2]) for f in frames)} cajas -> {out / nombre}")

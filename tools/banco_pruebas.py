@@ -24,6 +24,7 @@ Uso:
     python tools/banco_pruebas.py generar --dataset datasets/nex_roboflow --salida output/banco_169 --16x9
     python tools/banco_pruebas.py evaluar --salida output/banco --modelo models/custom/jarras_nex_v2.pt
     python tools/banco_pruebas.py evaluar ... --min-seconds 0.15 --solo-fuertes --tipo levantar
+    python tools/banco_pruebas.py evaluar ... --fps-analisis 4   (como el monitoreo en vivo: 4 cuadros/s)
 
 Requiere las librerias reales (ultralytics, torch); tarda unos minutos en CPU.
 """
@@ -144,7 +145,7 @@ def generate(dataset, out, tamano=None):
     print(f"{len(meta)} escenas en {out}")
 
 
-def evaluate(out, model, min_seconds=None, solo_fuertes=False, tipo=None):
+def evaluate(out, model, min_seconds=None, solo_fuertes=False, tipo=None, fps_analisis=None):
     import src.events.event_engine as ee
     from src.detection.tracker import Tracker
     from src.pipeline.video_analysis import AnalysisRequest, analyze_video
@@ -172,7 +173,8 @@ def evaluate(out, model, min_seconds=None, solo_fuertes=False, tipo=None):
             continue
         req = AnalysisRequest(camera_id=m["cam"], source=str((out / f"{name}.mp4").resolve()),
                               zones_file=f"config/zones/{m['cam']}.json", model=str(Path(model).resolve()),
-                              tracker="config/trackers/bytetrack_cocina.yaml")
+                              tracker="config/trackers/bytetrack_cocina.yaml",
+                              skip_frames=max(1, round(FPS / fps_analisis)) if fps_analisis else 0)
         ev = analyze_video(req, snapshots_dir=out / "fotos", tracker_factory=factory)["eventos"]
         kinds = [(e["class_name"], e["event_type"]) for e in ev]
         if m["tipo"] in ("quieta", "mano"):
@@ -210,11 +212,13 @@ def main():
     e.add_argument("--min-seconds", type=float, default=None, help="Probar otro tiempo de confirmacion")
     e.add_argument("--solo-fuertes", action="store_true", help="ByteTrack sin la etapa de detecciones debiles")
     e.add_argument("--tipo", choices=["quieta", "levantar", "mano"], default=None)
+    e.add_argument("--fps-analisis", type=float, default=None,
+                   help="Cuadros analizados por segundo (como en vivo, ej. 4); por defecto todos (30)")
     args = parser.parse_args()
     if args.accion == "generar":
         generate(Path(args.dataset), Path(args.salida), (1280, 720) if args.formato_169 else None)
     else:
-        evaluate(Path(args.salida), args.modelo, args.min_seconds, args.solo_fuertes, args.tipo)
+        evaluate(Path(args.salida), args.modelo, args.min_seconds, args.solo_fuertes, args.tipo, args.fps_analisis)
 
 
 if __name__ == "__main__":
