@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Guía de uso</title>
+<link rel="icon" type="image/png" href="/favicon.png" />
+<style>
+  :root {
+    --bg: #fafafa; --panel: #ffffff; --border: #d9dde2; --text: #3b4151; --muted: #6b7280;
+    --green: #49cc90; --green-bg: #e8f8f0; --amber: #fca130; --amber-bg: #fff4e5;
+    --blue: #61affe; --blue-bg: #eaf4ff; --red: #f93e3e; --red-bg: #feecec; --dark: #3b4151;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    font-size: 16px; line-height: 1.6;
+  }
+  header { background: var(--dark); color: #fff; padding: 28px 16px; }
+  header .wrap { display: flex; align-items: center; gap: 18px; }
+  header img { width: 64px; height: 64px; }
+  header h1 { margin: 0; font-size: 1.7rem; }
+  header p { margin: 2px 0 0; color: #c9ced6; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+  main { padding: 24px 0 48px; }
+  nav.indice { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 20px; margin-bottom: 24px; }
+  nav.indice ol { margin: 6px 0 0; padding-left: 22px; columns: 2; column-gap: 32px; }
+  nav.indice a { color: var(--text); }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; }
+  h2 { margin: 0 0 10px; font-size: 1.3rem; }
+  h3 { margin: 18px 0 6px; font-size: 1.05rem; }
+  .pasos { counter-reset: paso; list-style: none; padding: 0; }
+  .pasos li { counter-increment: paso; position: relative; padding: 4px 0 10px 44px; }
+  .pasos li::before {
+    content: counter(paso); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--green); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #f4f5f7; font-size: 0.9rem; }
+  .etiqueta {
+    display: inline-block; font-family: Consolas, Monaco, monospace; font-size: 0.78rem; font-weight: 700;
+    padding: 2px 8px; border-radius: 4px; border: 1px solid; white-space: nowrap;
+  }
+  .verde { color: #166534; background: var(--green-bg); border-color: var(--green); }
+  .ambar { color: #9a5b00; background: var(--amber-bg); border-color: var(--amber); }
+  .azul { color: #1d4ed8; background: var(--blue-bg); border-color: var(--blue); }
+  .gris { color: var(--muted); background: #f4f5f7; border-color: var(--border); }
+  .nota { border-left: 4px solid var(--blue); background: var(--blue-bg); padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+  .importante { border-left: 4px solid var(--amber); background: var(--amber-bg); padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+  .no { border-left: 4px solid var(--red); background: var(--red-bg); padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+  .boton { display: inline-block; font-weight: 700; font-size: 0.85rem; border: 1px solid var(--dark); border-radius: 4px; padding: 1px 8px; background: #fff; }
+  footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding-bottom: 32px; }
+  @media (max-width: 640px) {
+    nav.indice ol { columns: 1; }
+    section { padding: 16px; }
+    header h1 { font-size: 1.35rem; }
+    th, td { padding: 7px 6px; font-size: 0.92rem; }
+  }
+  @media print {
+    body { background: #fff; font-size: 12pt; }
+    header { background: #fff; color: var(--text); border-bottom: 2px solid var(--dark); }
+    header p { color: var(--muted); }
+    section { break-inside: avoid; border: none; padding: 8px 0; }
+    nav.indice { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img src="/icon-192.png" alt="" />
+    <div>
+      <h1>Nex Vision — Guía de uso</h1>
+      <p>Control automático de jarras y utensilios en Cocina 1, Cocina 2 y Almacén</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav class="indice">
+    <strong>Contenido</strong>
+    <ol>
+      <li><a href="#que-hace">Qué hace Nex Vision</a></li>
+      <li><a href="#encender">Encender y abrir el panel</a></li>
+      <li><a href="#panel">Leer el panel</a></li>
+      <li><a href="#camaras">Ver las cámaras en vivo</a></li>
+      <li><a href="#fotos">Revisar un movimiento con su foto</a></li>
+      <li><a href="#excel">Descargar los datos en Excel</a></li>
+      <li><a href="#problemas">Qué hacer si algo falla</a></li>
+      <li><a href="#cuidados">Cuidados importantes</a></li>
+      <li><a href="#limites">Qué tan preciso es</a></li>
+    </ol>
+  </nav>
+
+  <section id="que-hace">
+    <h2>1. Qué hace Nex Vision</h2>
+    <p>
+      Nex Vision mira las 3 cámaras del local (<strong>Cocina 1</strong>, <strong>Cocina 2</strong> y
+      <strong>Almacén</strong>) y anota solo, a cada momento, cuándo se <strong>levanta</strong> una jarra
+      u otro utensilio de su lugar y cuándo se <strong>devuelve</strong>. De cada movimiento guarda la hora,
+      la cámara, el lugar (mesa, lavado, estante…) y <strong>una foto</strong> como evidencia.
+    </p>
+    <p>
+      Con esos datos, el panel muestra cuántas jarras se usaron por hora, por turno y por jornada.
+      Nadie tiene que anotar nada: el sistema cuenta mientras la PC esté encendida.
+    </p>
+  </section>
+
+  <section id="encender">
+    <h2>2. Encender y abrir el panel</h2>
+    <ol class="pasos">
+      <li><strong>Al encender la PC, Nex Vision empieza a contar solo.</strong> No hace falta abrir nada para que cuente.</li>
+      <li>Para <strong>ver</strong> los datos, haz doble clic en el ícono <strong>Nex Vision</strong> del escritorio.</li>
+      <li>Si el sistema estaba recién encendido, aparece una ventana de carga por unos segundos. Luego se abre el panel.</li>
+      <li>Puedes <strong>cerrar la ventana del panel</strong> cuando quieras: <strong>el conteo sigue funcionando</strong>.</li>
+    </ol>
+    <div class="nota">
+      <strong>Desde el celular:</strong> si se habilitó en la instalación, abre en el navegador del celular la
+      dirección que te indicó el técnico (por ejemplo <code>http://192.168.1.50:8000</code>), estando conectado
+      al WiFi del local. Te pedirá el usuario y la contraseña.
+    </div>
+  </section>
+
+  <section id="panel">
+    <h2>3. Leer el panel</h2>
+    <table>
+      <tr><th style="width:32%">Parte del panel</th><th>Qué muestra</th></tr>
+      <tr><td><strong>CÁMARAS EN VIVO: 3/3</strong> (arriba a la derecha)</td>
+          <td>Cuántas cámaras están contando ahora. Lo normal es <strong>3/3</strong>.</td></tr>
+      <tr><td><strong>Jarras levantadas</strong></td>
+          <td>Cuántas veces se levantó una jarra en el período elegido. Debajo, cuántas se devolvieron.</td></tr>
+      <tr><td><strong>Total objetos levantados</strong></td>
+          <td>Lo mismo, contando también tapers, ollas, vasos, botellas, etc.</td></tr>
+      <tr><td><strong>Actividad por hora</strong></td>
+          <td>Barras naranjas: objetos levantados. Barras verdes: devueltos. Sirve para ver las horas de más movimiento.</td></tr>
+      <tr><td><strong>Resumen por tipo de objeto</strong></td>
+          <td>Cuántos movimientos tuvo cada tipo de objeto.</td></tr>
+      <tr><td><strong>Detalle de movimientos</strong></td>
+          <td>La lista de cada movimiento con su hora, cámara, lugar y foto.</td></tr>
+    </table>
+    <h3>Filtros</h3>
+    <p>
+      Arriba de los números puedes elegir la <strong>cámara</strong>, la <strong>fecha</strong>, el
+      <strong>turno</strong> y el <strong>objeto</strong>. Todos los números y gráficos se actualizan solos.
+    </p>
+    <div class="importante">
+      <strong>La fecha es la "jornada" del karaoke</strong>, no el día del calendario: la jornada del
+      <strong>sábado</strong> va desde el sábado a las 08:00 hasta el domingo a las 07:59. Así el turno noche
+      queda completo en un solo día.
+    </div>
+  </section>
+
+  <section id="camaras">
+    <h2>4. Ver las cámaras en vivo</h2>
+    <p>En la sección <strong>Cámaras de Nex</strong> (a la derecha) cada cámara tiene una tarjeta con su estado:</p>
+    <table>
+      <tr><th style="width:32%">Estado</th><th>Qué significa</th></tr>
+      <tr><td><span class="etiqueta verde">CONTANDO EN VIVO</span></td><td>Todo bien: la cámara está contando.</td></tr>
+      <tr><td><span class="etiqueta ambar">RECONECTANDO</span></td>
+          <td>Se perdió la señal de la cámara. El sistema vuelve a intentar solo. Ver <a href="#problemas">qué hacer</a>.</td></tr>
+      <tr><td><span class="etiqueta azul">DETENIDA</span></td><td>Alguien detuvo el conteo de esa cámara. Presiona <span class="boton">Iniciar conteo</span>.</td></tr>
+      <tr><td><span class="etiqueta gris">SIN RTSP</span></td><td>La cámara todavía no está configurada. Debe hacerlo el técnico.</td></tr>
+    </table>
+    <ul>
+      <li><span class="boton">Ver</span> muestra el video de esa cámara con las marcas del sistema (zonas y objetos detectados).</li>
+      <li>Con los botones <strong>Ver cámara</strong> del video puedes pasar de una cámara a otra.</li>
+      <li><span class="boton">Cerrar vista</span> solo oculta el video. <strong>La cámara sigue contando.</strong></li>
+      <li><span class="boton">Detener conteo</span> sí deja de contar esa cámara. Úsalo solo si te lo pide el técnico.</li>
+    </ul>
+  </section>
+
+  <section id="fotos">
+    <h2>5. Revisar un movimiento con su foto</h2>
+    <ol class="pasos">
+      <li>En <strong>Detalle de movimientos</strong>, busca el movimiento (puedes filtrar por fecha, turno u objeto).</li>
+      <li>Presiona <span class="boton">Ver Foto</span>. Se abre la imagen del momento exacto, con el objeto resaltado:
+          <strong>rojo</strong> = levantado, <strong>verde</strong> = devuelto.</li>
+      <li>Si la foto muestra un error (por ejemplo, contó algo que no se movió), anota la hora y avísale al técnico.
+          Esos casos sirven para mejorar el sistema.</li>
+    </ol>
+  </section>
+
+  <section id="excel">
+    <h2>6. Descargar los datos en Excel</h2>
+    <ol class="pasos">
+      <li>Elige los filtros que quieras (por ejemplo, la fecha de una jornada).</li>
+      <li>Presiona <span class="boton">Descargar Excel (CSV)</span>.</li>
+      <li>Abre el archivo descargado con Excel: tiene una fila por cada movimiento.</li>
+    </ol>
+  </section>
+
+  <section id="problemas">
+    <h2>7. Qué hacer si algo falla</h2>
+    <table>
+      <tr><th style="width:36%">Situación</th><th>Qué hacer</th></tr>
+      <tr><td>Una cámara dice <span class="etiqueta ambar">RECONECTANDO</span></td>
+          <td>Espera unos minutos: se reconecta sola. Si sigue así, revisa que el grabador de las cámaras (DVR) esté
+              encendido y con su cable de red conectado. Si no se resuelve, avisa al técnico.</td></tr>
+      <tr><td>El ícono no abre el panel</td>
+          <td>Espera 1 minuto y vuelve a intentarlo. Si no abre, <strong>reinicia la PC</strong>: el sistema arranca solo.</td></tr>
+      <tr><td>Arriba dice <strong>API: OFFLINE</strong></td>
+          <td>El sistema no está funcionando. Haz doble clic en el ícono <strong>Nex Vision</strong>. Si no se resuelve, reinicia la PC.</td></tr>
+      <tr><td>Se cortó la luz o se reinició la PC</td>
+          <td>No hay que hacer nada: al volver a encender, Nex Vision empieza a contar solo.</td></tr>
+      <tr><td>Un conteo parece raro</td>
+          <td>Revisa la foto del movimiento (sección 5) y anota la hora para el técnico.</td></tr>
+    </table>
+  </section>
+
+  <section id="cuidados">
+    <h2>8. Cuidados importantes</h2>
+    <div class="no"><strong>No mover ni girar las cámaras.</strong> El sistema sabe dónde están las mesas, el lavado
+      y los estantes según la posición actual de cada cámara. Si una cámara se mueve, hay que volver a configurar sus zonas.</div>
+    <div class="no"><strong>No apagar ni suspender la PC.</strong> Mientras está apagada o suspendida, no se cuenta nada.</div>
+    <div class="no"><strong>No usar "Detener Nex Vision"</strong> (menú Inicio) salvo que lo pida el técnico: detiene el conteo en todas las cámaras.</div>
+    <div class="importante">Mantén despejadas las mesas y zonas de trabajo frente a las cámaras: si algo tapa la vista, el sistema no puede ver los objetos.</div>
+  </section>
+
+  <section id="limites">
+    <h2>9. Qué tan preciso es</h2>
+    <p>
+      En las pruebas con videos de Nex, el sistema reconoce a casi todas las jarras quietas (98%) y a
+      <strong>8 de cada 10 jarras mientras se mueven</strong>. Cuando una persona tapa la jarra justo al
+      levantarla, ese movimiento puede no contarse.
+    </p>
+    <p>
+      Por eso, los números son una <strong>muy buena referencia del uso real</strong>, pero no un conteo
+      exacto al 100%. El sistema mejora a medida que se agregan más videos del local para entrenarlo.
+    </p>
+  </section>
+</main>
+<footer>Nex Vision · Para soporte técnico, comunícate con quien instaló el sistema.</footer>
+</body>
+</html>

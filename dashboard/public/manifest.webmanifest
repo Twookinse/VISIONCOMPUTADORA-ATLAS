@@ -1,0 +1,14 @@
+{
+  "name": "Nex Vision - Control de Cocina",
+  "short_name": "Nex Vision",
+  "description": "Conteo automatico de jarras y utensilios en la cocina y el almacen de Nex.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#3b4151",
+  "lang": "es",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
