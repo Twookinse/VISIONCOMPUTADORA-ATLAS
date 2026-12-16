@@ -293,7 +293,7 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   `output/para_etiquetar/jarras/20261213-144102` = 139 fotos (100 mano, 27 licuadora, 12 confusiones; COCINA 1 sin
   285–490 s + COCINA 2 videos 1–3). Revisión a ojo de una muestra: ~la mitad de las "mano" muestran de verdad la
   jarra en la mano (COCINA 2 videos 2–3: cocina llena, manos trabajando sobre objetos chicos); por eso el LEEME pide
-  marcar TODAS las jarras visibles en cada foto. Siguiente: el usuario etiqueta → versión 5 del dataset (Fit 640,
+  marcar TODAS las jarras visibles en cada foto. El usuario etiquetó las 139 (16/12); notebook listo para `jarras_nex_v6` (dataset versión 5, yolo11n). Siguiente: versión 5 del dataset (Fit 640,
   mismos aumentos) → `jarras_nex_v6` con la receta de v5 → medir igual que v5 (banco 16:9 a 30 y 8 cuadros/s, tramo
   manual, validación 0–285 y 420–490, COCINA 2 a ojo).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un

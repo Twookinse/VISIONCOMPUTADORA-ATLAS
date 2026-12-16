@@ -29,11 +29,13 @@ MAPPING = ROOT / "config" / "class_mapping.json"
 #    desde el 12/12: mas eventos reales, banco 4/8 sin eventos de mas).
 # jarras_nex_v5s: el MISMO dataset v4 con yolo11s (modelo base mas grande) en vez de yolo11n, para medir
 #    si un modelo mas grande ve mejor las jarras en la mano. En esta PC (Ryzen 5 5500U, CPU) tarda 218 ms
-#    por cuadro contra 63 ms de yolo11n.
-VERSION_ROBOFLOW = 4
-MODELO_NUEVO = "jarras_nex_v5s"
+#    por cuadro contra 45-63 ms de yolo11n: no da para 3 camaras en vivo. Descartado.
+# v5 del dataset: v4 + 139 fotos de jarras (scripts/extraer_jarras_en_mano.py: jarras en la mano, zona de la
+#    licuadora, confusiones), mismo "Fit (black edges) 640x640" -> jarras_nex_v6.pt, con yolo11n como v5.
+VERSION_ROBOFLOW = 5
+MODELO_NUEVO = "jarras_nex_v6"
 MODELO_ACTUAL = "jarras_nex_v5"
-PESOS_BASE = "yolo11s.pt"  # yolo11n.pt = el tamano de todos los modelos anteriores
+PESOS_BASE = "yolo11n.pt"  # yolo11s.pt (v5s) es ~4 veces mas lento en la PC del local
 
 
 PARAMETROS = {"version": VERSION_ROBOFLOW, "nuevo": MODELO_NUEVO, "actual": MODELO_ACTUAL, "pesos": PESOS_BASE}
@@ -155,8 +157,8 @@ Sube `{actual}.pt` (esta en `C:\\PROYECTOSIA\\VISIONCOMPUTADORA-ATLAS\\models\\c
 Los dos modelos se evaluan sobre las **mismas** imagenes de validacion y de prueba.
 
 Ojo: estas metricas miden fotos sueltas, casi todas con objetos quietos. La prueba que importa es si el
-modelo deja de perder las jarras y tapers en la mano: eso se mide despues en la PC con
-`scripts/extraer_perdidos.py` sobre el mismo video (antes: 14 objetos que dejaron su lugar en 5 minutos).
+modelo deja de perder las jarras en la mano: eso se mide despues en la PC con el banco de pruebas y el tramo
+del conteo manual, al mismo ritmo que el monitoreo en vivo (8 imagenes por segundo).
 """),
         code("""
 from google.colab import files
