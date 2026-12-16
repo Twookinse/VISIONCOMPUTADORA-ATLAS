@@ -296,6 +296,23 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   marcar TODAS las jarras visibles en cada foto. El usuario etiquetó las 139 (16/12); notebook listo para `jarras_nex_v6` (dataset versión 5, yolo11n). Siguiente: versión 5 del dataset (Fit 640,
   mismos aumentos) → `jarras_nex_v6` con la receta de v5 → medir igual que v5 (banco 16:9 a 30 y 8 cuadros/s, tramo
   manual, validación 0–285 y 420–490, COCINA 2 a ojo).
+- **Resultado jarras_nex_v6 (dataset versión 5 = versión 4 + las 139 fotos de jarras, yolo11n, 16/12): ve más
+  jarras, con más falsos.** Todo revisado a ojo con tiras de cuadros (`output/medicion_v6/`, solo en la PC del
+  usuario); solo jarras (`clases_contadas`). Banco 16:9: a 30 cuadros/s 4/8 sin eventos de más (igual que v5); a 8,
+  4/8 con 1 de más (levantar_02 lev sin dev; v5 0 de más). Quietas 0/20, mano 0/4.
+  **A 8 cuadros/s (ritmo en vivo)**: COCINA 1 0–490 v5 3 reales (308,5 dev naranja, 353,7/359,3) y 0 falsos →
+  v6 5 reales (236,8 Jarra Licuadora, **302,5 lev jarra naranja: primera vez en vivo**, 359,2, 451,9/458,9) + 1
+  falso (458,9 "lev" desde Mesa de Electrodomésticos junto a la devolución real: la jarra pasa en alto por esa
+  zona) + 1 dudoso (334,7: la caja está en el colador mientras vierten la jarra de licuadora). COCINA 2 VIDEO 1
+  0–474 v5 1 (314,9) → v6 299,2 dev real, 314,7 y 326,8 lev probablemente reales (jarra de vidrio vertiendo),
+  293,2 dudoso (ya en la mano), 331,9 FALSO (recipiente naranja quieto).
+  **A 20 cuadros/s (análisis de videos)**: COCINA 1 v5 5 reales / 0 falsos → v6 7 reales (suma la naranja
+  301,9/307,0) + 4 falsos (287,8 la cabeza de la señora pasa delante de la jarra; 297,05 recipiente del mueble del
+  fondo; 299,55 la gorra blanca de la señora como "Jarra"; 304,05 "dev" de la jarra blanca quieta) + 1 dudoso
+  (334,75 colador). COCINA 2 v6: 299,05 y 373,35 reales, 313,0 probable, 4 falsos en 325–340 s (vaso de vidrio
+  quieto, bolsa en la mano, recipiente naranja, bol de vidrio: la cocinera trabaja con recipientes de vidrio que
+  v6 llama "Jarra") + 3 dudosos. Los falsos nuevos son cabezas/gorras y recipientes de vidrio confundidos con
+  jarras: candidatos a una tanda chica de fotos de "no jarra".
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
