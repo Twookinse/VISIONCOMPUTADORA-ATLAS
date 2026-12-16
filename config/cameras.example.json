@@ -1,6 +1,6 @@
 {
   "descripcion": "PLANTILLA. El servidor crea config/cameras.json (ignorado por Git) a partir de este archivo la primera vez que arranca. Los enlaces RTSP (con usuario y clave del DVR) se guardan solo en config/cameras.json, desde el Dashboard (Guardar RTSP) o editandolo a mano. Nunca pongas claves reales en esta plantilla.",
-  "modelo_default": "models/custom/jarras_nex_v4.pt",
+  "modelo_default": "models/custom/jarras_nex_v6.pt",
   "monitoreo_automatico": true,
   "max_fps_por_camara": 8,
   "clases_contadas": ["Jarra", "Jarra Licuadora"],

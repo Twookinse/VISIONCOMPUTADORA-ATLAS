@@ -21,7 +21,7 @@ from src.utils.security import is_masked, is_stream_url, mask_rtsp_url
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 CAMERAS_CONFIG_PATH = PROJECT_ROOT / "config" / "cameras.json"
 CAMERAS_EXAMPLE_PATH = PROJECT_ROOT / "config" / "cameras.example.json"
-FALLBACK_MODEL = "models/custom/jarras_nex_v4.pt"  # Modelo actual (21 clases, dataset "Fit 640")
+FALLBACK_MODEL = "models/custom/jarras_nex_v6.pt"  # Modelo actual (21 clases, dataset "Fit 640")
 # Clases que se registran ("clases_contadas" en config/cameras.json). Solo jarras: en los videos
 # reales (COCINA 1 y 2, jarras_nex_v5) 8 de los 10 registros falsos eran tapers, botellas y bolsas
 # (personas trabajando encima o el modelo confundiendo verduras con tapers); las jarras dieron 5 de 5

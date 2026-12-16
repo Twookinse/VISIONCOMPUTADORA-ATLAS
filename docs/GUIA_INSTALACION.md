@@ -32,8 +32,8 @@ segundo en cada cámara para que alcance la CPU (ver paso 6).
 
 1. **La carpeta del proyecto**, rama `RamaNueva` actualizada (con `git clone` o en
    un pendrive). Ya incluye el panel compilado (`dashboard/dist`).
-2. **El modelo `jarras_nex_v2.pt`** (rama `datos/roboflow-nex` del repositorio, o
-   tu copia local). No está en la rama principal porque Git ignora los `.pt`.
+2. **El modelo `jarras_nex_v6.pt`** (copia de `models\custom\` de la PC de desarrollo).
+   No está en el repositorio porque Git ignora los `.pt`: llévalo en el pendrive.
 3. **Python 3.11** para Windows (instalador de https://www.python.org/downloads/windows/)
    por si la PC no lo tiene.
 4. **Los datos del grabador (DVR/NVR):** dirección IP, usuario, contraseña y número
@@ -59,7 +59,7 @@ Puedes probar cada enlace antes con **VLC** (Medio → Abrir ubicación de red).
 
 1. Copia la carpeta del proyecto a **`C:\NexVision`** (u otra ruta **fuera de
    OneDrive**: OneDrive bloquea y corrompe archivos mientras el sistema los usa).
-2. Copia `jarras_nex_v2.pt` a `C:\NexVision\models\custom\`.
+2. Copia `jarras_nex_v6.pt` a `C:\NexVision\models\custom\`.
 3. Si la PC no tiene Python 3.11, instálalo marcando **"Add python.exe to PATH"**.
 4. Abre la carpeta `instalar` y haz doble clic en **`Instalar_Nex.bat`**.
    - La primera vez tarda 10–20 minutos (descarga las librerías).
@@ -140,7 +140,7 @@ En `config\cameras.json`:
 | `monitoreo_automatico` | Contar solo al iniciar | `true` |
 | `clases_contadas` | Objetos que se registran | `["Jarra", "Jarra Licuadora"]` (`"todas"` registra también tapers, botellas, etc., con muchos registros falsos) |
 | `dias_conservar_fotos` | Días que se guardan las fotos de evidencia | `90` |
-| `modelo_default` | Modelo YOLO | `models/custom/jarras_nex_v2.pt` |
+| `modelo_default` | Modelo YOLO | `models/custom/jarras_nex_v6.pt` |
 | `"activa"` (en cada cámara) | `false` para no contar esa cámara | `true` |
 
 Después de cambiar algo, reinicia el sistema: **Detener Nex Vision** (menú Inicio)
