@@ -1,7 +1,7 @@
-"""Clases que se registran ("clases_contadas" en config/cameras.json; por defecto solo jarras).
+"""Clases que se registran ("clases_contadas" en config/cameras.json; por defecto todas).
 
-Motivo (videos reales con jarras_nex_v5): 8 de los 10 registros falsos de COCINA 1 y 2 eran tapers,
-botellas y bolsas; las jarras dieron 5 de 5 correctos en COCINA 1 y 2-3 de 4 en COCINA 2.
+Con jarras_nex_v5 se contaban solo jarras (8 de los 10 registros falsos eran tapers, botellas y bolsas);
+con jarras_nex_v6 el usuario decidio volver a contar todo (16/12). La opcion permite limitarlo a jarras.
 """
 import json
 
@@ -18,19 +18,22 @@ def config(tmp_path, **extra):
     return path
 
 
-def test_sin_la_opcion_se_cuentan_solo_jarras(tmp_path):
-    assert cameras_cfg.get_counted_classes(config(tmp_path)) == ["Jarra", "Jarra Licuadora"]
+def test_sin_la_opcion_se_cuentan_todas(tmp_path):
+    assert cameras_cfg.get_counted_classes(config(tmp_path)) is None
 
 
 def test_se_puede_elegir_las_clases_o_todas(tmp_path):
     assert cameras_cfg.get_counted_classes(config(tmp_path, clases_contadas=["Jarra", "Taper"])) == ["Jarra", "Taper"]
     assert cameras_cfg.get_counted_classes(config(tmp_path, clases_contadas="todas")) is None
     assert cameras_cfg.get_counted_classes(config(tmp_path, clases_contadas=[])) is None
+    solo_jarras = config(tmp_path, clases_contadas=["Jarra", "Jarra Licuadora"])
+    assert cameras_cfg.get_counted_classes(solo_jarras) == ["Jarra", "Jarra Licuadora"]
 
 
-def test_la_plantilla_cuenta_solo_jarras():
-    plantilla = json.loads((ROOT / "config" / "cameras.example.json").read_text(encoding="utf-8"))
-    assert plantilla["clases_contadas"] == cameras_cfg.DEFAULT_COUNTED_CLASSES
+def test_la_plantilla_cuenta_todas(tmp_path):
+    plantilla = ROOT / "config" / "cameras.example.json"
+    assert json.loads(plantilla.read_text(encoding="utf-8"))["clases_contadas"] == "todas"
+    assert cameras_cfg.get_counted_classes(plantilla) is None
 
 
 class _Boxes(list):

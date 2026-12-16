@@ -22,11 +22,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 CAMERAS_CONFIG_PATH = PROJECT_ROOT / "config" / "cameras.json"
 CAMERAS_EXAMPLE_PATH = PROJECT_ROOT / "config" / "cameras.example.json"
 FALLBACK_MODEL = "models/custom/jarras_nex_v6.pt"  # Modelo actual (21 clases, dataset "Fit 640")
-# Clases que se registran ("clases_contadas" en config/cameras.json). Solo jarras: en los videos
-# reales (COCINA 1 y 2, jarras_nex_v5) 8 de los 10 registros falsos eran tapers, botellas y bolsas
-# (personas trabajando encima o el modelo confundiendo verduras con tapers); las jarras dieron 5 de 5
-# correctos en COCINA 1 y 2-3 de 4 en COCINA 2. Los demas objetos se siguen igual, pero no se registran.
-DEFAULT_COUNTED_CLASSES = ["Jarra", "Jarra Licuadora"]
+# Clases que se registran ("clases_contadas" en config/cameras.json). None = todas (decision del
+# usuario, 16/12, con jarras_nex_v6). Con v6, contar todas suma en COCINA 1 y COCINA 2 VIDEO 1: a 8
+# cuadros/s 1 real (botella) y 2 falsos (bolsa tomada por taper, recipiente naranja); a 20 cuadros/s 4
+# reales (botellas, un recipiente del congelador) y 4 falsos (bolsas con personas encima, la botella que
+# tapa la cabeza de la senora). Con jarras_nex_v5 se contaban solo ["Jarra", "Jarra Licuadora"]: 8 de los
+# 10 registros falsos eran tapers, botellas y bolsas. Para volver a eso, poner esa lista en la config.
+DEFAULT_COUNTED_CLASSES = None
 
 # Varios hilos leen la configuracion (camaras, mantenimiento, API) mientras el
 # Dashboard puede estar guardando un enlace RTSP: se serializa el acceso.
@@ -87,7 +89,7 @@ def get_default_model(path=None):
 def get_counted_classes(path=None):
     """Clases que se registran ("clases_contadas" en config/cameras.json).
 
-    Sin la opcion: solo jarras (DEFAULT_COUNTED_CLASSES). "todas" (o una lista vacia): None = todas.
+    Sin la opcion: DEFAULT_COUNTED_CLASSES (todas). "todas" (o una lista vacia): None = todas.
     """
     value = load_cameras_config(path).get("clases_contadas", DEFAULT_COUNTED_CLASSES)
     if value is None or (isinstance(value, str) and value.strip().lower() == "todas"):

@@ -67,8 +67,13 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   (redundante con el movimiento) ni recordar 120 s los objetos levantados (solo agregaba una "devolución"
   dudosa de una bolsa). Límite: no cuenta un objeto que se pierde en el mismo instante en que lo agarran.
 - Cajas duplicadas de la misma clase (una ≥ 70% dentro de otra): se queda la de mayor confianza.
-- **Solo se registran jarras (13/12)**: `clases_contadas` en `config/cameras.json` (por defecto
-  `["Jarra", "Jarra Licuadora"]`, `DEFAULT_COUNTED_CLASSES` en `src/config/cameras.py`; `"todas"` = todas).
+- **Clases que se registran**: `clases_contadas` en `config/cameras.json` (`DEFAULT_COUNTED_CLASSES` en
+  `src/config/cameras.py`). **Desde el 16/12 (v6) se registran TODAS otra vez** (decisión del usuario; plantilla
+  `"todas"`); poner `["Jarra", "Jarra Licuadora"]` para volver a solo jarras. Con v6, contar todas suma en
+  COCINA 1 + COCINA 2 VIDEO 1: a 8 cuadros/s 1 real (Botella 298,5 = la del conteo manual) y 2 falsos (bolsa
+  tomada por Taper 327,6; recipiente naranja como Botella 346,0); a 20 cuadros/s 4 reales (Botella 297,95,
+  290,2/292,7 en COCINA 2, recipiente sacado del Congelador 333,8) y 4 falsos (Botella 288,15/290,4 tapada por
+  la cabeza de la señora; bolsas como Taper 275,6 y 327,3). Del 13/12 al 16/12 (v5) se registraban solo jarras.
   Los demás objetos se siguen igual (el motor los usa), pero sus eventos quedan en `analyzer.uncounted`. Motivo:
   con v5, 8 de los 10 falsos de COCINA 1 (demo 0–490 s) y COCINA 2 VIDEO 1 eran tapers, botellas y bolsas
   (personas encima; verduras tomadas por tapers). Solo jarras: COCINA 1 5/5 correctos (236,65 Jarra Licuadora,
@@ -313,6 +318,9 @@ ByteTrack y detecta cuándo un objeto seguido ≥ 0,5 s deja de verse. Mientras 
   quieto, bolsa en la mano, recipiente naranja, bol de vidrio: la cocinera trabaja con recipientes de vidrio que
   v6 llama "Jarra") + 3 dudosos. Los falsos nuevos son cabezas/gorras y recipientes de vidrio confundidos con
   jarras: candidatos a una tanda chica de fotos de "no jarra".
+  **Decisión (16/12): el sistema usa v6** (config local, plantilla y `FALLBACK_MODEL`; respaldo en
+  `output/respaldos/cameras.json.antes_v6`) y vuelve a contar todas las clases. "Estaba aquí" (regla 7) sigue
+  funcionando con v6: lo usan 236,8 (Jarra Licuadora), 451,9 y 373,35 (reales) y 334,7 (dudoso).
 - La fusión (`merge_dataset_classes.py`) acepta clases que ya tienen el nombre nuevo (identidad), así un
   export de Roboflow con "Jarra1" y "Jarra" se fusiona bien. `class_mapping.json` no cambió.
 
