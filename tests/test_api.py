@@ -330,6 +330,17 @@ def test_base_vieja_con_pedidos_simultaneos_al_arrancar(tmp_path):
         dispose_all_engines()
 
 
+def test_panel_y_guia_no_quedan_en_cache():
+    """Tras actualizar, el navegador debe pedir el panel nuevo (antes mostraba el viejo guardado)."""
+    from src.api.main import DASHBOARD_DIST
+    if not (DASHBOARD_DIST / "index.html").is_file():
+        pytest.skip("dashboard/dist no compilado")
+    res = client.get("/")
+    assert res.status_code == 200 and res.headers["cache-control"] == "no-cache"
+    guia = client.get("/guia.html")
+    assert guia.status_code == 200 and guia.headers["cache-control"] == "no-cache"
+
+
 def test_hourly_metrics_and_cameras():
     res = client.get("/api/metrics/hourly?date=2026-11-22&camera_id=cocina_1")
     assert res.status_code == 200

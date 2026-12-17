@@ -869,6 +869,10 @@ if (DASHBOARD_DIST / "assets").exists():
 
 # Archivos sueltos de la raiz del Dashboard (icono, manifest de la app, guia de uso)
 DASHBOARD_ROOT_FILES = {"favicon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "guia.html"}
+# index.html y la guia cambian con cada actualizacion: el navegador debe preguntar siempre si hay una
+# version nueva (si no, tras "git pull" + reiniciar seguia mostrando el panel viejo guardado en cache).
+# Los archivos de assets/ llevan un codigo en el nombre que cambia con cada compilacion: no hace falta.
+NO_CACHE = {"Cache-Control": "no-cache"}
 
 
 @app.get("/{filename}", include_in_schema=False)
@@ -879,7 +883,8 @@ def dashboard_root_file(filename: str):
     if safe not in DASHBOARD_ROOT_FILES or not path.is_file():
         raise HTTPException(status_code=404, detail="No encontrado")
     media = "application/manifest+json" if safe.endswith(".webmanifest") else None
-    return FileResponse(str(path), media_type=media)
+    headers = NO_CACHE if safe.endswith(".html") else None
+    return FileResponse(str(path), media_type=media, headers=headers)
 
 
 @app.get("/")
@@ -887,5 +892,5 @@ def serve_dashboard_or_status():
     """Sirve el Dashboard React si esta compilado, o el JSON de estado de la API."""
     index_file = DASHBOARD_DIST / "index.html"
     if index_file.exists():
-        return FileResponse(str(index_file))
+        return FileResponse(str(index_file), headers=NO_CACHE)
     return api_status()
