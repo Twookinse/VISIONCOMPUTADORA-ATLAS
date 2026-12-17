@@ -66,6 +66,9 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
 - Visor de fotos: clic en la miniatura; "← Anterior / Siguiente →" (y flechas del teclado) recorre las fotos de
   la tabla; "Pantalla completa" o clic en la foto; Esc cierra; "Marcar como error" también desde ahí.
   Si no convence la navegación, se vuelve atrás sin tocar lo demás.
+- `/` (index.html) y `guia.html` se sirven con `Cache-Control: no-cache`: tras actualizar y reiniciar, la ventana
+  del ícono (Chrome/Edge en modo app, perfil propio) seguía mostrando el panel viejo guardado. La primera vez
+  después de este cambio hace falta Ctrl+F5 en esa ventana (la copia vieja no traía el encabezado).
 - Arreglo de paso: `create_session_factory` ahora usa un candado. Al arrancar con una BD vieja, los pedidos
   simultáneos del panel migraban dos veces y uno fallaba con "duplicate column" (visto probando el panel sobre
   una copia de la BD del usuario; test `test_base_vieja_con_pedidos_simultaneos_al_arrancar`).
