@@ -77,6 +77,48 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
   simultáneos del panel migraban dos veces y uno fallaba con "duplicate column" (visto probando el panel sobre
   una copia de la BD del usuario; test `test_base_vieja_con_pedidos_simultaneos_al_arrancar`).
 
+## Entrega al local: instalador sin código (17/12)
+
+Decisión del usuario: llevar UN instalador; en la PC del dueño (una PC sencilla, sin datos de procesador/RAM
+todavía) no debe quedar el código fuente; los registros empiezan vacíos; sin "Probar con video". No le preocupa
+que se copie el modelo (no se cifra). El usuario lo instalará primero en su PC para probarlo.
+- `empaquetar/construir.ps1` (ASCII) arma `NexVision_Setup_<versión>.exe` en `D:\VISIONCOMPUTADORA ATLAS`
+  (trabajo en `D:\NexVision_construccion`: SIN espacios, el compilador falla con ellos; C: tiene ~13 GB libres).
+  Pasos: Nuitka 4.4.4 compila `src/` a un solo `src.cp311-win_amd64.pyd` (MinGW64 descargado por Nuitka); Python
+  propio = copia del Python 3.11.9 base sin `site-packages`, con `python311._pth` (`DLLs`, `Lib`,
+  `Lib\site-packages`, `..`) y las librerías de requirements.txt (sin pytest) instaladas con `pip --target`
+  desde el venv de Nuitka; carpeta limpia (app/, scripts verificar_sistema y draw_zones, config de ejemplo,
+  zonas, trackers, modelo v6, dashboard/dist, `.env` con `NEX_PRUEBAS_CON_VIDEO=0` y `YOLO_OFFLINE=1`,
+  "Verificar el sistema.bat", "Dibujar zonas.bat"); prueba la carpeta (src es .pyd, PROJECT_ROOT correcto,
+  /api/status responde) y llama a Inno Setup 6 (`empaquetar/nexvision.iss`, UTF-8 con BOM, instalado con winget
+  por usuario en `%LOCALAPPDATA%\Programs\Inno Setup 6`).
+- Problemas encontrados armándolo: (1) con `import site` en el `._pth` el Python del paquete VE las librerías
+  personales del usuario (`AppData\Roaming\Python\Python311\site-packages`: IPython, etc.) → sin `import site`;
+  (2) `ensurepip` dentro de ese Python se colgó → `pip --target` desde afuera; (3) la caché de Nuitka en la
+  carpeta virtualizada de la app de Claude (`AppData\Local\Packages\Claude_...`) hacía que gcc no viera sus
+  cabeceras → `NUITKA_CACHE_DIR` en D:; (4) el antivirus hace MUY lenta la extracción de MinGW (12.000 archivos,
+  ~45 min) y de torch: si se corta a medias quedan cabeceras faltantes ("windows.h: No such file").
+- Recorte: se quitan `torch\include`, `torch\share`, `torch\lib\*.lib` y algunas carpetas de tests (~9.500 archivos
+  de cabeceras C++ que solo sirven para compilar). La prueba del paso 5 detecta con el modelo para confirmar que
+  torch sigue funcionando. Instalador 1.0.0: 180 MB (carpeta 855 MB). Instalación de prueba sin el recorte: 25 min
+  en D: (antivirus). Rearmar el instalador reutilizando compilador y librerías: ~1 h (casi todo copias).
+- Prueba de instalación sin administrador: `/CURRENTUSER /VERYSILENT /DIR=D:\NexVision_prueba_inst
+  /TASKS="escritorio"` con un instalador armado con `/DNombre="Nex Vision PRUEBA"` (accesos con otro nombre para
+  no pisar los de desarrollo; `PrivilegesRequiredOverridesAllowed=commandline`).
+- Instalador: `C:\NexVision` (permisos de escritura para usuarios), tareas: ícono en el escritorio, arranque automático, no suspender,
+  acceso desde el celular (`app/acceso_remoto.pyw`: contraseña al azar en .env, regla de firewall, deja
+  ACCESO_REMOTO.txt). Al actualizar conserva output/, config/cameras.json (enlaces RTSP), config/zones/ y .env
+  (`onlyifdoesntexist`); reemplaza entero el Python y src.pyd. Antes de instalar detiene el servidor.
+- Versión del local: `NEX_PRUEBAS_CON_VIDEO=0` → panel sin bloque de grabaciones, sin "Probar con video" ni
+  filtro "Incluir pruebas con video"; la API responde 403 a subir/contar/reproducir videos.
+- `app/empezar_de_cero.pyw` (acceso dentro de C:\NexVision, no en el menú del personal): tras las pruebas del día
+  de la instalación, MUEVE base, fotos y respaldos diarios a `output/respaldos/antes_de_empezar_de_cero_<fecha>/`.
+- `scripts/draw_zones.py --camara cocina_1`: usa el RTSP guardado y el archivo de zonas de esa cámara.
+- Guía nueva `docs/GUIA_INSTALACION.md`: qué pedir antes (foto de la etiqueta del DVR, usuario de SOLO VISTA en
+  el grabador para no pedir la clave del dueño, datos de la PC, cable), qué llevar, día de instalación, semanas
+  1–2, plan B HDMI + capturadora (no programado). Los enlaces RTSP ya se guardan una sola vez (Guardar RTSP) y
+  las cámaras arrancan solas (pregunta del usuario).
+
 ## Conteo: reglas y decisiones (con datos)
 
 Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera). Reglas actuales del motor:
