@@ -59,8 +59,12 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
   por defecto y devuelve `marcados_error`), `"solo"` (filtro "Registros: Marcados como error"; el CSV acepta
   `errores=solo` y se llama `..._marcados_error.csv`). Si se vuelve a analizar el mismo video grabado, sus
   registros se reemplazan y las marcas se pierden (en vivo no pasa).
-- Tabla para los dueños: Nro, Fecha y hora, Cámara, Objeto, Movimiento ("Levantado"/"Devuelto"), miniatura de la
-  foto, "¿Es un error?". Se quitaron Track, Zona ROI y segundo/cuadro (el usuario: el dueño conoce su cocina y le
+- Tabla para los dueños: Nro, Fecha y hora, Cámara, Objeto, Movimiento ("Levantado"/"Devuelto") y miniatura de
+  la foto. El botón "Marcar como error" está SOLO en la ventana de la foto (decisión del usuario: la columna con un
+  botón por fila recargaba la tabla; el error se decide mirando la foto); en la tabla el marcado queda tachado con
+  la etiqueta "Marcado como error". Para qué sirve (charla con el usuario): el dueño no quiere mirar el metraje;
+  descarta con un clic un número raro tras ver la foto, y en las primeras semanas en el local los marcados miden
+  cuántos errores da el sistema con las cámaras reales y qué fotos etiquetar. Se quitaron Track, Zona ROI y segundo/cuadro (el usuario: el dueño conoce su cocina y le
   interesan los objetos, no las zonas). El CSV conserva la zona como "Lugar". En vivo la hora es la real (se
   guarda al registrar, ~1 s después del movimiento por la espera de pares).
 - Visor de fotos: clic en la miniatura; "← Anterior / Siguiente →" (y flechas del teclado) recorre las fotos de
