@@ -5,6 +5,7 @@ Uso:
     python scripts/draw_zones.py --source "videos/VIDEO 2 VISION COMPUTADORA.mp4"
     python scripts/draw_zones.py --source 0                (camara web)
     python scripts/draw_zones.py --source video.mp4 --frame 300
+    python scripts/draw_zones.py --camara cocina_1          (usa el RTSP guardado y las zonas de esa camara)
 
 Controles en la ventana:
     Clic izquierdo   Agregar un punto a la zona actual
@@ -40,13 +41,29 @@ WINDOW_NAME = "Dibujar zonas"
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Dibujar zonas ROI sobre un frame")
-    parser.add_argument("--source", required=True,
-                        help="Video, 0 para camara web, o URL RTSP")
+    parser.add_argument("--source", help="Video, 0 para camara web, o URL RTSP")
+    parser.add_argument("--camara", help="Id de la camara (cocina_1, cocina_2, almacen): usa su enlace RTSP "
+                        "guardado y su archivo de zonas de config/cameras.json")
     parser.add_argument("--frame", type=int, default=300,
                         help="Numero de frame a usar como fondo (default: 300, salta el logo inicial)")
     parser.add_argument("--zones", default="config/zones/casa_cocina.json",
                         help="Archivo JSON de zonas (default: config/zones/casa_cocina.json)")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.camara:
+        from src.config.cameras import get_camera_by_id
+
+        cam = get_camera_by_id(args.camara)
+        if not cam:
+            parser.error(f"No existe la camara '{args.camara}' (usa cocina_1, cocina_2 o almacen)")
+        if not args.source:
+            args.source = (cam.get("rtsp_url") or "").strip()
+            if not args.source:
+                parser.error(f"La camara '{args.camara}' no tiene enlace RTSP guardado (Guardar RTSP en el panel)")
+        if cam.get("zones_file"):
+            args.zones = cam["zones_file"]
+    if not args.source:
+        parser.error("Indica --source o --camara")
+    return args
 
 
 def read_background(source, frame_number):
