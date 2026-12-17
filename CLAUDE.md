@@ -83,6 +83,13 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   sin Taper: no aparece ningún evento nuevo; COCINA 1 igual (v6 no da eventos de Taper ahí); COCINA 2 a 8 cuadros/s
   quita 327,6 (falso), a 20 quita 275,6 y 327,3 (falsos) y 333,8 (el único taper real visto: sacado del
   Congelador). El usuario quiere volver a ver todo después: `"clases_contadas": "todas"`.
+  Demo en vivo sin Taper, COCINA 2 VIDEO 2 0–578 s (v6, ~9 cuadros/s; video que aportó fotos al entrenamiento,
+  sin conteo manual), revisada a ojo: 20 registros = 12 reales (jarras/jarrones 83,25, 127,95/132,3, 168,8 →
+  177,25 al mueble del fondo, 299,35 (~2 s tarde), 415,05, 534,1, 574,45/577,2; Jarra Licuadora 255,85; **Caja de
+  Cerveza al Congelador 408,8**), 1 probable (231,45), 3 dudosos (par 13,5 lev Mesa de Centro + dev Zona de
+  Lavado en el mismo instante, jarra en la mano del señor en el lavadero; 571,7) y 4 falsos (29,7 recipiente en
+  las manos; 186,55 jarra con colador que no se mueve; par 201,2/215,7 jarra de licuadora quieta en el mueble del
+  fondo con una cabeza delante).
   Los demás objetos se siguen igual (el motor los usa), pero sus eventos quedan en `analyzer.uncounted`. Motivo:
   con v5, 8 de los 10 falsos de COCINA 1 (demo 0–490 s) y COCINA 2 VIDEO 1 eran tapers, botellas y bolsas
   (personas encima; verduras tomadas por tapers). Solo jarras: COCINA 1 5/5 correctos (236,65 Jarra Licuadora,
