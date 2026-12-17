@@ -103,6 +103,19 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   lev, 506,35 dev, 532,4 dev), 67,45 (le sacan la tapa naranja a la jarra, que no se mueve), 113,65 y 265,45
   (jarras quietas). Patrón nuevo: una jarra que se sirve en el aire sobre la zona da "devuelto" sin apoyarse.
   La demo de COCINA 2 VIDEO 1 tras volver a "todas" dio exactamente los mismos 10 registros que antes.
+  **"Devuelto solo si queda quieta" (17/12): probado y DESCARTADO (revertido, sin commit de código).** Exigía que
+  la caja (centro y borde superior) quedara quieta 0,5–1,5 s (≤ 0,25–0,4 alturas) en la zona antes de contar
+  "entrada". Primera versión: a 8 cuadros/s pierde la devolución real 359,2 de COCINA 1 (la jarra reaparece con
+  ID nuevo "fuera" y el motor solo la deja entrar mientras se mueve) y por eso también el lev real 451,9; a 20
+  pierde la devolución de la jarra naranja 307,0 (al apoyarla el detector la sigue con un 2.º ID que "nace" en la
+  mesa). Con el ajuste (si entró moviéndose, esperar a que quede quieta) recupera 308,5 y 353,7 (reales) en
+  COCINA 1 a 8, pero en COCINA 2 VIDEO 3 (grabación nueva v6 a 8 cuadros/s) **agrega falsos de servir en la
+  mano**: 533,07 Jarra Licuadora "devuelta" mientras la vierten y 271,73 botella rosada en la mano (tiras en
+  `output/medicion_v6/regla8_c2v3`). Motivo de fondo: al servir, la jarra se sostiene QUIETA en el aire; la
+  quietud no separa servir de apoyar. Además, la grabación a 8 cuadros/s de VIDEO 3 no reproduce los 4 falsos de
+  servir de la demo en vivo (da 8 eventos, ninguno en 490–535 s): el seguimiento cambia mucho según qué cuadros
+  se analizan, así que esos falsos no se pueden medir de forma repetible. Grabaciones nuevas:
+  `COCINA_2_VIDEO_2_8fps_jarras_nex_v6.json.gz` y `COCINA_2_VIDEO_3_8fps_jarras_nex_v6.json.gz`.
   Los demás objetos se siguen igual (el motor los usa), pero sus eventos quedan en `analyzer.uncounted`. Motivo:
   con v5, 8 de los 10 falsos de COCINA 1 (demo 0–490 s) y COCINA 2 VIDEO 1 eran tapers, botellas y bolsas
   (personas encima; verduras tomadas por tapers). Solo jarras: COCINA 1 5/5 correctos (236,65 Jarra Licuadora,
