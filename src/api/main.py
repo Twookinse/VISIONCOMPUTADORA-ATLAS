@@ -433,29 +433,59 @@ def list_events(
     event_type: Optional[str] = Query(None, description="Filtrar por tipo: 'salida' o 'entrada'"),
     zone: Optional[str] = Query(None, description="Filtrar por nombre de zona ROI"),
     include_demo: bool = Query(False, description="Incluir reproducciones con marcas de videos (demo)"),
+    errores: str = Query("incluir", description="Marcados como error: incluir (tachados), excluir o solo"),
     limit: int = Query(300, ge=1, le=2000, description="Maximo de eventos a devolver"),
     db: Session = Depends(get_db),
 ):
     """Lista los eventos registrados en SQLite con filtros opcionales.
 
     'total' es la cantidad real de eventos que cumplen el filtro; 'mostrados'
-    la cantidad devuelta en esta respuesta (limitada por 'limit').
+    la cantidad devuelta en esta respuesta (limitada por 'limit'); 'marcados_error'
+    cuantos del filtro estan marcados como error (no cuentan en los numeros).
     """
     try:
         query = apply_event_filters(
             db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
             class_name=class_name, event_type=event_type, zone=zone, include_demo=include_demo,
-            solo_jarras=solo_jarras,
+            solo_jarras=solo_jarras, errores=errores,
         )
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     total = query.count()
+    marcados = total if errores == "solo" else 0 if errores == "excluir" else \
+        query.filter(KitchenEvent.marcado_error.is_(True)).count()
     events = query.order_by(KitchenEvent.created_at.desc(), KitchenEvent.id.desc()).limit(limit).all()
     return {
         "total": total,
         "mostrados": len(events),
+        "marcados_error": marcados,
         "eventos": [e.to_dict() for e in events],
+    }
+
+
+class EventErrorRequest(BaseModel):
+    marcado: bool = True
+
+
+@app.post("/api/events/{event_id}/error")
+def mark_event_error(event_id: int, req: EventErrorRequest, db: Session = Depends(get_db)):
+    """Marca (o desmarca) un registro como error desde el panel.
+
+    El registro y su foto NO se borran: solo dejan de contar en los numeros, el
+    grafico y la descarga a Excel. Se puede desmarcar en cualquier momento.
+    """
+    ev = db.query(KitchenEvent).filter(KitchenEvent.id == event_id).first()
+    if ev is None:
+        raise HTTPException(status_code=404, detail=f"Registro #{event_id} no encontrado")
+    ev.marcado_error = bool(req.marcado)
+    ev.marcado_error_en = datetime.now() if req.marcado else None
+    db.commit()
+    db.refresh(ev)
+    logger.info("Registro #%s %s", event_id, "marcado como error" if req.marcado else "desmarcado")
+    return {
+        "mensaje": f"Registro #{event_id} " + ("marcado como error" if req.marcado else "vuelve a contar"),
+        "evento": ev.to_dict(),
     }
 
 
@@ -467,17 +497,25 @@ def export_events_csv(
     class_name: Optional[str] = Query(None),
     solo_jarras: bool = Query(False, description="Solo Jarra y Jarra Licuadora (selector del panel)"),
     include_demo: bool = Query(False, description="Incluir pruebas con videos grabados"),
+    errores: str = Query("excluir", description="Marcados como error: excluir (por defecto) o solo"),
     db: Session = Depends(get_db),
 ):
-    """Descarga los eventos del filtro en CSV (se abre directo en Excel)."""
+    """Descarga los eventos del filtro en CSV (se abre directo en Excel).
+
+    Los registros marcados como error no se incluyen, salvo que se pida errores=solo
+    (descarga solo los marcados, para revisarlos aparte).
+    """
+    if errores not in ("excluir", "solo"):
+        raise HTTPException(status_code=400, detail="Valor de errores invalido. Usa: excluir, solo")
     try:
         query = apply_event_filters(db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
-                                    class_name=class_name, include_demo=include_demo, solo_jarras=solo_jarras)
+                                    class_name=class_name, include_demo=include_demo, solo_jarras=solo_jarras,
+                                    errores=errores)
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")  # ";" para Excel en espanol
-    writer.writerow(["Fecha y hora", "Camara", "Objeto", "Movimiento", "Zona", "Segundo del video", "Foto",
+    writer.writerow(["Fecha y hora", "Camara", "Objeto", "Movimiento", "Lugar", "Segundo del video", "Foto",
                      "Origen"])
     for ev in query.order_by(KitchenEvent.created_at).all():
         writer.writerow([
@@ -490,7 +528,8 @@ def export_events_csv(
             ev.snapshot_file or "",
             "Prueba con video" if ev.mode in ("demo", "prueba") else "Camara en vivo" if ev.mode == "live" else "Video analizado",
         ])
-    name = f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}{'_jarras' if solo_jarras else ''}.csv"
+    name = (f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}"
+            f"{'_jarras' if solo_jarras else ''}{'_marcados_error' if errores == 'solo' else ''}.csv")
     # BOM UTF-8 para que Excel muestre bien los acentos
     return Response(content="\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -627,7 +666,9 @@ def list_cameras(db: Session = Depends(get_db)):
             .order_by(PipelineRun.id.desc())
             .first()
         )
-        events_count = db.query(KitchenEvent).filter(KitchenEvent.camera_id == cam_id).count()
+        events_count = db.query(KitchenEvent).filter(
+            KitchenEvent.camera_id == cam_id, KitchenEvent.marcado_error.is_(False)
+        ).count()
         live_info = live_monitors.status(cam_id)
         is_this_live = live_info["activo"]
         rtsp_url = (cam.get("rtsp_url") or "").strip()

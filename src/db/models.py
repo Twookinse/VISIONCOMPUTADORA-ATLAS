@@ -6,6 +6,8 @@ Modelos de tablas SQLAlchemy para almacenar corridas de video y eventos por cama
 - KitchenEvent: cada evento individual (salida/levantado o entrada/devuelto
   de cualquier objeto movible de cocina: Jarra, Taper, Olla, Vaso, etc.).
   Su created_at es la HORA REAL del evento (inicio de la grabacion + time_s).
+  marcado_error: el dueno lo marco como error desde el panel (ej. la foto muestra
+  que no se movio nada). No se borra, pero deja de contar en numeros, grafico y CSV.
 
 Modos de una corrida:
 - "video": analisis completo de una grabacion (cuenta en las metricas).
@@ -102,6 +104,8 @@ class KitchenEvent(Base):
     zone = Column(String, nullable=False, index=True)
     event_type = Column(String, nullable=False, index=True)  # "salida" o "entrada"
     snapshot_file = Column(String, nullable=True, default="")
+    marcado_error = Column(Boolean, nullable=False, default=False, index=True)
+    marcado_error_en = Column(DateTime, nullable=True)  # Cuando se marco (auditoria)
 
     run = relationship("PipelineRun", back_populates="events")
 
@@ -123,6 +127,8 @@ class KitchenEvent(Base):
             "accion": "levantado" if self.event_type == "salida" else "devuelto",
             "snapshot_file": snap,
             "snapshot_url": f"/api/snapshots/{snap}" if snap else None,
+            "marcado_error": bool(self.marcado_error),
+            "marcado_error_en": self.marcado_error_en.isoformat() if self.marcado_error_en else None,
         }
 
 

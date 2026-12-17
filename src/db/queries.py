@@ -4,6 +4,10 @@ Filtros comunes de consulta de eventos: camara, jornada, turno, clase, zona y mo
 Ademas "solo jarras": muestra solo Jarra y Jarra Licuadora (selector del panel). Se registran
 todos los objetos y cada uno elige que ver: las jarras son lo que el modelo reconoce mejor.
 
+Registros marcados como error (boton del panel): por defecto se EXCLUYEN de todo
+(numeros, grafico, CSV). La tabla del panel los pide con errores="incluir" para
+mostrarlos tachados, o "solo" para ver unicamente los marcados.
+
 Jornada: el karaoke trabaja de noche, por lo que la "fecha" de un evento no es el
 dia calendario sino la JORNADA. Por defecto una jornada D va desde D a las 08:00
 hasta D+1 a las 07:59 (configurable con "jornada_inicio_hora" en config/cameras.json).
@@ -26,6 +30,9 @@ SHIFTS = {
     "tarde": {"label": "Turno Tarde (16:00 - 20:59)", "hours": list(range(16, 21))},
     "noche": {"label": "Turno Noche Karaoke (21:00 - 04:59)", "hours": [21, 22, 23, 0, 1, 2, 3, 4]},
 }
+
+
+ERROR_FILTERS = ("excluir", "incluir", "solo")
 
 
 class FilterError(ValueError):
@@ -63,11 +70,20 @@ def event_hour_expr():
 
 
 def apply_event_filters(query, camera_id=None, date=None, shift=None, class_name=None,
-                        event_type=None, zone=None, include_demo=False, solo_jarras=False):
+                        event_type=None, zone=None, include_demo=False, solo_jarras=False,
+                        errores="excluir"):
     """Aplica los filtros estandar a una consulta sobre KitchenEvent.
 
     solo_jarras: deja solo las clases de jarras (JAR_ONLY_CLASSES). Se combina con class_name.
+    errores: "excluir" (por defecto: los marcados como error no cuentan), "incluir" o "solo".
     """
+    errores = errores or "excluir"
+    if errores not in ERROR_FILTERS:
+        raise FilterError(f"Valor de errores invalido. Usa: {', '.join(ERROR_FILTERS)}")
+    if errores == "excluir":
+        query = query.filter(KitchenEvent.marcado_error.is_(False))
+    elif errores == "solo":
+        query = query.filter(KitchenEvent.marcado_error.is_(True))
     if not include_demo:
         query = query.filter(KitchenEvent.mode.in_(COUNTED_MODES))
     if camera_id:

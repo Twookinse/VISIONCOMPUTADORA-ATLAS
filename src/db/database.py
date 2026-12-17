@@ -55,6 +55,11 @@ def _ensure_camera_id_columns(engine):
         ev_cols = _table_columns(conn, "kitchen_events")
         if ev_cols and "snapshot_file" not in ev_cols:
             conn.execute(text("ALTER TABLE kitchen_events ADD COLUMN snapshot_file VARCHAR DEFAULT ''"))
+        # Registros marcados como error desde el panel (dic 2026): los viejos quedan sin marcar
+        if ev_cols and "marcado_error" not in ev_cols:
+            conn.execute(text("ALTER TABLE kitchen_events ADD COLUMN marcado_error BOOLEAN NOT NULL DEFAULT 0"))
+        if ev_cols and "marcado_error_en" not in ev_cols:
+            conn.execute(text("ALTER TABLE kitchen_events ADD COLUMN marcado_error_en DATETIME"))
 
         run_cols = _table_columns(conn, "pipeline_runs")
         if not run_cols:

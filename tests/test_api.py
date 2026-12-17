@@ -190,6 +190,109 @@ def test_filtro_solo_jarras():
     assert client.get("/api/events").json()["total"] == 5
 
 
+def _id_evento(class_name, event_type="salida"):
+    eventos = client.get(f"/api/events?class_name={class_name}&event_type={event_type}").json()["eventos"]
+    return eventos[0]["id"]
+
+
+def test_marcar_como_error_no_cuenta_y_se_puede_desmarcar():
+    """Boton "Marcar como error": el registro no se borra, pero deja de contar en numeros, grafico y CSV."""
+    taper_id = _id_evento("Taper")
+    base_hr = client.get("/api/metrics/hourly?date=2026-11-22").json()
+    assert base_hr["objetos_levantados_total"] == 4
+    cam1_antes = next(c for c in client.get("/api/cameras").json()["camaras"] if c["id"] == "cocina_1")
+
+    try:
+        res = client.post(f"/api/events/{taper_id}/error", json={"marcado": True})
+        assert res.status_code == 200
+        assert res.json()["evento"]["marcado_error"] is True
+        assert res.json()["evento"]["marcado_error_en"]
+
+        # La tabla lo sigue mostrando (tachado) y dice cuantos hay marcados
+        lista = client.get("/api/events").json()
+        assert lista["total"] == 5 and lista["marcados_error"] == 1
+        assert next(e for e in lista["eventos"] if e["id"] == taper_id)["marcado_error"] is True
+
+        # Filtro "Solo los marcados como error"
+        solo = client.get("/api/events?errores=solo").json()
+        assert solo["total"] == 1 and solo["eventos"][0]["id"] == taper_id
+        assert client.get("/api/events?errores=excluir").json()["total"] == 4
+
+        # Numeros y grafico: ya no cuenta
+        hr = client.get("/api/metrics/hourly?date=2026-11-22").json()
+        assert hr["objetos_levantados_total"] == 3
+        assert hr["total_eventos"] == base_hr["total_eventos"] - 1
+        assert "Taper" not in hr["totales_por_clase"]
+        assert sum(h["objetos_levantados"] for h in hr["por_hora"]) == 3
+        # Las jarras no cambian
+        assert hr["jarras_levantadas_total"] == base_hr["jarras_levantadas_total"]
+
+        # Excel (CSV): no aparece; con errores=solo se descargan solo los marcados
+        csv_txt = client.get("/api/events/export.csv").text
+        assert ";Taper;" not in csv_txt
+        solo_csv = client.get("/api/events/export.csv?errores=solo")
+        filas = [l for l in solo_csv.text.strip().splitlines()[1:] if l]
+        assert len(filas) == 1 and ";Taper;" in filas[0]
+        assert "_marcados_error" in solo_csv.headers["content-disposition"]
+
+        # Contador de la ficha de la camara
+        cam1 = next(c for c in client.get("/api/cameras").json()["camaras"] if c["id"] == "cocina_1")
+        assert cam1["eventos_registrados"] == cam1_antes["eventos_registrados"] - 1
+    finally:
+        # Desmarcar: vuelve a contar como antes
+        res = client.post(f"/api/events/{taper_id}/error", json={"marcado": False})
+        assert res.status_code == 200
+        assert res.json()["evento"]["marcado_error"] is False
+        assert res.json()["evento"]["marcado_error_en"] is None
+
+    assert client.get("/api/metrics/hourly?date=2026-11-22").json()["objetos_levantados_total"] == 4
+    assert client.get("/api/events").json()["marcados_error"] == 0
+    assert ";Taper;" in client.get("/api/events/export.csv").text
+
+
+def test_marcar_como_error_errores_de_uso():
+    assert client.post("/api/events/999999/error", json={"marcado": True}).status_code == 404
+    assert client.get("/api/events?errores=cualquiera").status_code == 400
+    assert client.get("/api/events/export.csv?errores=incluir").status_code == 400
+
+
+def test_base_de_datos_vieja_se_actualiza_sin_perder_registros(tmp_path):
+    """Una base creada antes del boton "Marcar como error" recibe las columnas nuevas al arrancar."""
+    import sqlite3
+    from src.db.database import create_session_factory
+    from src.db.models import KitchenEvent
+
+    db_file = tmp_path / "vieja.db"
+    con = sqlite3.connect(db_file)
+    con.executescript("""
+        CREATE TABLE pipeline_runs (id INTEGER PRIMARY KEY, created_at DATETIME, camera_id VARCHAR,
+            source VARCHAR NOT NULL, model VARCHAR NOT NULL, zones_file VARCHAR NOT NULL, mode VARCHAR,
+            video_start DATETIME, start_time_estimated BOOLEAN, source_key VARCHAR,
+            frames_processed INTEGER, video_duration_s FLOAT, process_time_s FLOAT,
+            jarras_levantadas INTEGER, jarras_devueltas INTEGER,
+            objetos_levantados_total INTEGER, objetos_devueltos_total INTEGER);
+        CREATE TABLE kitchen_events (id INTEGER PRIMARY KEY, run_id INTEGER, created_at DATETIME,
+            camera_id VARCHAR, mode VARCHAR, source VARCHAR NOT NULL, frame INTEGER NOT NULL,
+            time_s FLOAT NOT NULL, track_id INTEGER NOT NULL, class_name VARCHAR NOT NULL,
+            zone VARCHAR NOT NULL, event_type VARCHAR NOT NULL, snapshot_file VARCHAR);
+        INSERT INTO kitchen_events (created_at, camera_id, mode, source, frame, time_s, track_id,
+            class_name, zone, event_type, snapshot_file)
+            VALUES ('2026-12-01 22:00:00', 'cocina_1', 'live', 'EN_VIVO', 10, 1.0, 3, 'Jarra',
+            'Mesa de Centro', 'salida', '');
+    """)
+    con.close()
+
+    try:
+        db = create_session_factory(db_path=db_file)()
+        try:
+            ev = db.query(KitchenEvent).one()
+            assert ev.marcado_error is False and ev.marcado_error_en is None
+        finally:
+            db.close()
+    finally:
+        dispose_all_engines()  # libera el archivo (Windows); la BD de prueba se reabre sola
+
+
 def test_base_vieja_con_pedidos_simultaneos_al_arrancar(tmp_path):
     """Varios pedidos a la vez al arrancar no deben migrar dos veces ("duplicate column")."""
     import sqlite3
