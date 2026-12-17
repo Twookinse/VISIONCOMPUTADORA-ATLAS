@@ -7,6 +7,7 @@ NEX_DB_URL (util para pruebas automatizadas).
 """
 
 import os
+import threading
 from pathlib import Path
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
@@ -16,6 +17,9 @@ DEFAULT_DB_PATH = PROJECT_ROOT / "output" / "nex_vision.db"
 
 Base = declarative_base()
 _ENGINES = {}
+# Al arrancar el servidor llegan varios pedidos a la vez (panel, camaras, WebSocket): sin este
+# candado dos hilos creaban el motor y migraban la BD al mismo tiempo ("duplicate column").
+_ENGINES_LOCK = threading.Lock()
 
 
 def get_db_url(db_path=None):
@@ -102,21 +106,24 @@ def create_session_factory(db_path=None):
     """Crea o reutiliza el motor SQLAlchemy, inicializa las tablas y devuelve SessionLocal."""
     url = get_db_url(db_path)
     if url not in _ENGINES:
-        engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 15})
-        if url.startswith("sqlite") and ":memory:" not in url:
-            event.listen(engine, "connect", _sqlite_pragmas)
-        from src.db import models  # noqa: F401
-        Base.metadata.create_all(bind=engine)
-        _ensure_camera_id_columns(engine)
-        _ENGINES[url] = engine
+        with _ENGINES_LOCK:
+            if url not in _ENGINES:
+                engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 15})
+                if url.startswith("sqlite") and ":memory:" not in url:
+                    event.listen(engine, "connect", _sqlite_pragmas)
+                from src.db import models  # noqa: F401
+                Base.metadata.create_all(bind=engine)
+                _ensure_camera_id_columns(engine)
+                _ENGINES[url] = engine
     return sessionmaker(autocommit=False, autoflush=False, bind=_ENGINES[url])
 
 
 def dispose_all_engines():
     """Cierra las conexiones abiertas (util al limpiar archivos temporales en Windows)."""
-    for eng in _ENGINES.values():
-        eng.dispose()
-    _ENGINES.clear()
+    with _ENGINES_LOCK:
+        for eng in _ENGINES.values():
+            eng.dispose()
+        _ENGINES.clear()
 
 
 def get_db():

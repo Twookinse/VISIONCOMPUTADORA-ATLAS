@@ -190,6 +190,43 @@ def test_filtro_solo_jarras():
     assert client.get("/api/events").json()["total"] == 5
 
 
+def test_base_vieja_con_pedidos_simultaneos_al_arrancar(tmp_path):
+    """Varios pedidos a la vez al arrancar no deben migrar dos veces ("duplicate column")."""
+    import sqlite3
+    import threading
+    from src.db.database import create_session_factory
+
+    db_file = tmp_path / "vieja2.db"
+    con = sqlite3.connect(db_file)
+    con.executescript("""
+        CREATE TABLE kitchen_events (id INTEGER PRIMARY KEY, run_id INTEGER, created_at DATETIME,
+            camera_id VARCHAR, mode VARCHAR, source VARCHAR NOT NULL, frame INTEGER NOT NULL,
+            time_s FLOAT NOT NULL, track_id INTEGER NOT NULL, class_name VARCHAR NOT NULL,
+            zone VARCHAR NOT NULL, event_type VARCHAR NOT NULL, snapshot_file VARCHAR);
+    """)
+    con.close()
+
+    errores = []
+    inicio = threading.Barrier(6)
+
+    def abrir():
+        inicio.wait()
+        try:
+            create_session_factory(db_path=db_file)
+        except Exception as exc:  # noqa: BLE001
+            errores.append(exc)
+
+    hilos = [threading.Thread(target=abrir) for _ in range(6)]
+    try:
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        assert errores == []
+    finally:
+        dispose_all_engines()
+
+
 def test_hourly_metrics_and_cameras():
     res = client.get("/api/metrics/hourly?date=2026-11-22&camera_id=cocina_1")
     assert res.status_code == 200
