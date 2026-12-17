@@ -95,6 +95,14 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   Lavado en el mismo instante, jarra en la mano del señor en el lavadero; 571,7) y 4 falsos (29,7 recipiente en
   las manos; 186,55 jarra con colador que no se mueve; par 201,2/215,7 jarra de licuadora quieta en el mueble del
   fondo con una cabeza delante).
+  Demo COCINA 2 VIDEO 3 0–533 s (v6, sin Taper; también aportó fotos al entrenamiento), revisada a ojo: 17
+  registros, todos "Jarra"/"Jarra Licuadora" = 7 reales (Jarra Licuadora 181,9; 252,5; 268,75 botella rosada
+  devuelta, llamada Jarra; 287,4 vaso de vidrio; par 454,15 = jarrón del mueble del fondo a la mesa, los dos
+  registros en el mismo instante; 476,5 jarra de licuadora a su base), 1 probable (256,2), 2 dudosos (205,95,
+  266,35) y 7 falsos: **4 con la jarra en la mano mientras la señora sirve encima de la mesa** (493,9 dev, 498,7
+  lev, 506,35 dev, 532,4 dev), 67,45 (le sacan la tapa naranja a la jarra, que no se mueve), 113,65 y 265,45
+  (jarras quietas). Patrón nuevo: una jarra que se sirve en el aire sobre la zona da "devuelto" sin apoyarse.
+  La demo de COCINA 2 VIDEO 1 tras volver a "todas" dio exactamente los mismos 10 registros que antes.
   Los demás objetos se siguen igual (el motor los usa), pero sus eventos quedan en `analyzer.uncounted`. Motivo:
   con v5, 8 de los 10 falsos de COCINA 1 (demo 0–490 s) y COCINA 2 VIDEO 1 eran tapers, botellas y bolsas
   (personas encima; verduras tomadas por tapers). Solo jarras: COCINA 1 5/5 correctos (236,65 Jarra Licuadora,
