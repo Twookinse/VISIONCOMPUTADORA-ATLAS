@@ -16,7 +16,11 @@ guardan una foto de evidencia por evento y lo muestran en un panel web. Lo usan 
   `.venv` creado por el instalador) y la está probando con videos (sin cámaras RTSP todavía).
 - Su `config/cameras.json` (local, no está en git) apuntaba a **v1** hasta el 8/12, luego a v2, y desde el
   9/12 a **v4** (`models/custom/jarras_nex_v4.pt`, entrenado con "Fit 640"; ver "PLAN DE ENTREGA").
-- Último trabajo (9/12): diagnóstico evento por evento del conteo real (COCINA 1 VIDEO 1, 296–420 s): recall
+- **17/12: el conteo queda CONGELADO** (decisión del usuario: v6, `"clases_contadas": "todas"`, sin más
+  experimentos de motor ni de modelo). Lo que se presenta: cada movimiento con hora y foto, comprobable por los
+  dueños; los números son aproximados. Trabajo de ese día: mejoras de los REGISTROS del panel (ver "Panel:
+  registros") y luego dejarlo listo para instalar en el local.
+- Trabajo del 9/12: diagnóstico evento por evento del conteo real (COCINA 1 VIDEO 1, 296–420 s): recall
   0/14 con v2 y v4; 10 de los 14 eventos nunca llegan al motor como detección dentro de una zona (ver
   "Diagnóstico evento por evento"). Luego regla 7 del motor (levantado que se pierde en el aire): 0/14 → 2/14,
   sin falsos nuevos en validación. Antes: `scripts/extraer_perdidos.py` (fotos de objetos que el detector pierde).
@@ -45,6 +49,26 @@ Tests: `.venv\Scripts\python -m pytest tests -v`. Un comando por bloque de códi
 | `tools/` | **Herramientas de medición** (banco de pruebas, grabar salida del detector, reproducir una grabación por el motor sin el modelo, trazar cajas, evaluar/inspeccionar modelos). |
 | `training/` | Notebook de Colab (generado por `build_notebook.py`; hay un test que exige que esté al día). |
 | `docs/GUIA_INSTALACION.md`, `dashboard/public/guia.html` | Guía de instalación y guía de uso (botón Ayuda). |
+
+## Panel: registros (17/12)
+
+- **"Marcar como error"**: columnas `marcado_error` / `marcado_error_en` en `kitchen_events` (migración automática
+  al arrancar). `POST /api/events/{id}/error` con `{"marcado": true|false}`. El registro y su foto no se borran.
+  `apply_event_filters(errores=...)`: `"excluir"` por defecto (números, gráfico, totales, CSV y "Eventos en BD"
+  de cada cámara no cuentan los marcados), `"incluir"` (la tabla los muestra tachados; `/api/events` usa este
+  por defecto y devuelve `marcados_error`), `"solo"` (filtro "Registros: Marcados como error"; el CSV acepta
+  `errores=solo` y se llama `..._marcados_error.csv`). Si se vuelve a analizar el mismo video grabado, sus
+  registros se reemplazan y las marcas se pierden (en vivo no pasa).
+- Tabla para los dueños: Nro, Fecha y hora, Cámara, Objeto, Movimiento ("Levantado"/"Devuelto"), miniatura de la
+  foto, "¿Es un error?". Se quitaron Track, Zona ROI y segundo/cuadro (el usuario: el dueño conoce su cocina y le
+  interesan los objetos, no las zonas). El CSV conserva la zona como "Lugar". En vivo la hora es la real (se
+  guarda al registrar, ~1 s después del movimiento por la espera de pares).
+- Visor de fotos: clic en la miniatura; "← Anterior / Siguiente →" (y flechas del teclado) recorre las fotos de
+  la tabla; "Pantalla completa" o clic en la foto; Esc cierra; "Marcar como error" también desde ahí.
+  Si no convence la navegación, se vuelve atrás sin tocar lo demás.
+- Arreglo de paso: `create_session_factory` ahora usa un candado. Al arrancar con una BD vieja, los pedidos
+  simultáneos del panel migraban dos veces y uno fallaba con "duplicate column" (visto probando el panel sobre
+  una copia de la BD del usuario; test `test_base_vieja_con_pedidos_simultaneos_al_arrancar`).
 
 ## Conteo: reglas y decisiones (con datos)
 
@@ -411,4 +435,4 @@ Datos: `git fetch origin datos/roboflow-nex`; dataset con
 4. En el local: verificar que las zonas coincidan con las cámaras reales y ajustar `max_fps_por_camara` con
    `scripts/verificar_sistema.py`.
 5. Fusionar el PR #1 en `RamaNueva` cuando el usuario lo valide.
-6. Panel: permitir ocultar/borrar registros erróneos (los falsos antiguos siguen en la base de datos).
+6. ~~Panel: permitir ocultar/borrar registros erróneos~~ Hecho el 17/12 ("Marcar como error").
