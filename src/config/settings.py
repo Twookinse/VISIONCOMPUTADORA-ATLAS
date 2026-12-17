@@ -51,6 +51,16 @@ def cors_origins():
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
+def video_tests_enabled():
+    """Pruebas con videos grabados (subir, contar o reproducir un video) en el panel.
+
+    La instalacion del local pone NEX_PRUEBAS_CON_VIDEO=0: el dueno solo ve sus
+    camaras en vivo. En la PC de desarrollo quedan activas (valor por defecto).
+    """
+    value = os.environ.get("NEX_PRUEBAS_CON_VIDEO", "1").strip().lower()
+    return value not in ("0", "no", "false", "off")
+
+
 def max_upload_bytes():
     """Tamano maximo de un video subido desde el Dashboard."""
     try:

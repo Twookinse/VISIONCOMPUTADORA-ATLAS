@@ -384,3 +384,19 @@ if __name__ == "__main__":
         test()
         print(f"OK  {test.__name__}")
     _cleanup_test_db()
+
+
+def test_version_del_local_sin_pruebas_con_video(monkeypatch):
+    """Con NEX_PRUEBAS_CON_VIDEO=0 (instalacion del local) no se puede subir, contar ni reproducir videos."""
+    assert client.get("/api/status").json()["pruebas_con_video"] is True
+    monkeypatch.setenv("NEX_PRUEBAS_CON_VIDEO", "0")
+    assert client.get("/api/status").json()["pruebas_con_video"] is False
+    assert client.get("/api/videos").json() == {"videos": [], "detalle": []}
+    res = client.post("/api/videos/upload", files={"file": ("prueba.mp4", b"x", "video/mp4")})
+    assert res.status_code == 403
+    for ruta in ("/api/pipeline/start", "/api/pipeline/run"):
+        res = client.post(ruta, json={"source": "videos/COCINA 1 VIDEO 1.mp4", "camera_id": "cocina_1"})
+        assert res.status_code == 403, ruta
+    res = client.post("/api/live/start", json={"source": "videos/COCINA 1 VIDEO 1.mp4", "camera_id": "cocina_1"})
+    assert res.status_code == 403
+    assert "no estan disponibles" in res.json()["detail"]

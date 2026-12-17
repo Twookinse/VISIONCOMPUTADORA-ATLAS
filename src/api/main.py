@@ -65,7 +65,7 @@ from src.config.cameras import (
     public_camera,
     unmask_source,
 )
-from src.config.settings import cors_origins, max_upload_bytes
+from src.config.settings import cors_origins, max_upload_bytes, video_tests_enabled
 from src.api.auth import AccessControlMiddleware
 from src.utils.security import (
     UnsafePathError,
@@ -150,6 +150,12 @@ def _analysis_request(req) -> AnalysisRequest:
     )
 
 
+def _require_video_tests():
+    """403 si esta instalacion no tiene pruebas con video (version del local, NEX_PRUEBAS_CON_VIDEO=0)."""
+    if not video_tests_enabled():
+        raise HTTPException(status_code=403, detail="Las pruebas con video no estan disponibles en esta instalacion.")
+
+
 def _start_job_or_409(request: AnalysisRequest):
     try:
         return pipeline_job.start(request)
@@ -214,8 +220,12 @@ def start_camera(camera_id: str, source: Optional[str] = None, model: Optional[s
                  zones: Optional[str] = None, confidence: float = 0.25,
                  view_mode: Optional[str] = None, show_zones: Optional[bool] = None):
     """Valida y arranca el monitor de una camara (o la demo si la fuente es un video grabado)."""
+    if source and source.strip() and not is_live_source(source.strip()):
+        _require_video_tests()
     cam_id, src, zones_rel, model_rel, _ = _validate_inputs(camera_id, source, zones, model, allow_stream=True)
     key = cam_id if is_live_source(src) else DEMO_KEY
+    if key == DEMO_KEY:
+        _require_video_tests()
     live_monitors.start(
         key, source=src, camera_id=cam_id, model=model_rel, zones=zones_rel, confidence=confidence,
         view_mode=view_mode, show_zones=show_zones,
@@ -338,6 +348,7 @@ def api_status():
         "estado": "activo",
         "version": "0.6.0",
         "documentacion_swagger": "/docs",
+        "pruebas_con_video": video_tests_enabled(),
         "monitoreo_en_vivo": live_monitors.status_all(),
         "analisis_video": pipeline_job.status(),
     }
@@ -356,7 +367,7 @@ def list_available_videos():
     """Lista los archivos de video en videos/ junto con su camara asignada."""
     videos = []
     videos_detail = []
-    if VIDEOS_DIR.exists():
+    if video_tests_enabled() and VIDEOS_DIR.exists():
         for ext in ("*.mp4", "*.avi", "*.mov", "*.mkv"):
             for f in sorted(VIDEOS_DIR.glob(ext)):
                 rel = f"videos/{f.name}"
@@ -380,6 +391,7 @@ async def upload_video(file: UploadFile = File(...)):
     Solo acepta extensiones de video, nunca sobrescribe un archivo existente
     (agrega ' (1)', ' (2)'...) y limita el tamano (NEX_MAX_UPLOAD_MB).
     """
+    _require_video_tests()
     try:
         safe_name = sanitize_upload_name(file.filename)
     except UnsafePathError as exc:
@@ -795,6 +807,7 @@ async def stream_live_video(camera_id: Optional[str] = Query(None, description="
 @app.post("/api/pipeline/start")
 def start_pipeline_job(req: PipelineRunRequest):
     """Inicia el analisis de un video en segundo plano con progreso en vivo."""
+    _require_video_tests()
     _start_job_or_409(_analysis_request(req))
     return {"mensaje": "Analisis iniciado en segundo plano", "estado": pipeline_job.status()}
 
@@ -819,6 +832,7 @@ async def run_pipeline_endpoint(req: PipelineRunRequest):
     Usa el mismo motor que el Dashboard (/api/pipeline/start): un solo analisis a
     la vez (409 si hay otro en curso). La espera no bloquea el servidor.
     """
+    _require_video_tests()
     job = _start_job_or_409(_analysis_request(req))
     while job.running:
         await asyncio.sleep(0.5)

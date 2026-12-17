@@ -93,6 +93,9 @@ export default function App() {
   // Se activa solo si ninguna camara tiene RTSP (PC de pruebas o presentacion).
   const [includeDemo, setIncludeDemo] = useState(false)
   const includeDemoDecided = useRef(false)
+  // Pruebas con videos grabados: la instalacion del local las apaga (NEX_PRUEBAS_CON_VIDEO=0)
+  // y el dueno solo ve sus camaras. null = aun no se sabe (no se decide includeDemo).
+  const [videoTests, setVideoTests] = useState(null)
 
   // Numero de la ultima consulta de metricas: descarta respuestas viejas que
   // lleguen tarde (ej. si se cambia un filtro mientras otra consulta esta en camino)
@@ -165,11 +168,16 @@ export default function App() {
   // Camaras, videos y clases (cambian poco)
   const fetchCatalog = useCallback(async () => {
     try {
-      const [camRes, vidRes, clsRes] = await Promise.all([
+      const [camRes, vidRes, clsRes, stRes] = await Promise.all([
         fetch(`${API_BASE}/api/cameras`),
         fetch(`${API_BASE}/api/videos`),
         fetch(`${API_BASE}/api/classes`),
+        fetch(`${API_BASE}/api/status`),
       ])
+      if (stRes.ok) {
+        const stData = await stRes.json()
+        setVideoTests(stData.pruebas_con_video !== false)
+      }
       if (camRes.ok) {
         const camData = await camRes.json()
         setCameras(camData.camaras || [])
@@ -196,10 +204,10 @@ export default function App() {
   }, [fetchMetrics, fetchStatus, fetchCatalog])
 
   useEffect(() => {
-    if (includeDemoDecided.current || cameras.length === 0) return
+    if (includeDemoDecided.current || cameras.length === 0 || videoTests === null) return
     includeDemoDecided.current = true
-    if (!cameras.some((c) => c.rtsp_url)) setIncludeDemo(true)
-  }, [cameras])
+    if (videoTests && !cameras.some((c) => c.rtsp_url)) setIncludeDemo(true)
+  }, [cameras, videoTests])
 
   // Sincronizar borrador RTSP y video sugerido cuando cambia la camara activa
   useEffect(() => {
@@ -361,7 +369,9 @@ export default function App() {
     const src = (sourceToUse || '').trim()
     if (!src) {
       setActionMsg(
-        `Aun no hay enlace RTSP configurado para ${camLabel(targetCam)}. Usa "Probar con video" o pega el enlace RTSP cuando estes en el local.`
+        videoTests
+          ? `Aun no hay enlace RTSP configurado para ${camLabel(targetCam)}. Usa "Probar con video" o pega el enlace RTSP cuando estes en el local.`
+          : `Aun no hay enlace RTSP configurado para ${camLabel(targetCam)}.`
       )
       return
     }
@@ -406,7 +416,11 @@ export default function App() {
     if (cam.rtsp_url) {
       handleStartLive(cam.rtsp_url, cam.id)
     } else {
-      setActionMsg(`${camLabel(cam.id)} no tiene enlace RTSP. Usa "Probar con video" para ver una grabacion.`)
+      setActionMsg(
+        videoTests
+          ? `${camLabel(cam.id)} no tiene enlace RTSP. Usa "Probar con video" para ver una grabacion.`
+          : `${camLabel(cam.id)} no tiene enlace RTSP configurado.`
+      )
     }
   }
 
@@ -661,7 +675,8 @@ export default function App() {
       {/* CENTRO DE CONTROL: GRABACIONES + CONFIGURACION RTSP POR CAMARA */}
       <section className="panel control-center">
         <div className="control-grid">
-          {/* Bloque 1: Grabaciones de Nex o subir video */}
+          {/* Bloque 1: Grabaciones de Nex o subir video (no aparece en la instalacion del local) */}
+          {videoTests && (
           <div className="control-box">
             <h2>1. Revisar Grabacion de Camaras Nex</h2>
             <p className="helper-text">
@@ -717,12 +732,15 @@ export default function App() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Bloque 2: Cambio de camara y configuracion RTSP lista para el local */}
           <div className="control-box">
-            <h2>2. Camaras en Tiempo Real (Listo para RTSP en Local)</h2>
+            <h2>{videoTests ? '2. Camaras en Tiempo Real (Listo para RTSP en Local)' : 'Camaras del local'}</h2>
             <p className="helper-text">
-              Elige la camara de Nex. Cuando instales el sistema en el local, pega su enlace <code>rtsp://...</code> y presiona Guardar RTSP.
+              {videoTests
+                ? <>Elige la camara de Nex. Cuando instales el sistema en el local, pega su enlace <code>rtsp://...</code> y presiona Guardar RTSP.</>
+                : 'Elige una camara para conectarla o detenerla. Las camaras cuentan solas al encender la PC.'}
             </p>
 
             <div className="control-row" style={{ marginBottom: '0.55rem' }}>
@@ -736,16 +754,18 @@ export default function App() {
                   </option>
                 ))}
               </select>
-              <button
-                className="btn-outline"
-                onClick={() => {
-                  const cam = cameras.find((c) => c.id === activeCamId)
-                  const src = (cam && cam.default_video) || selectedVideo
-                  handleStartLive(src, activeCamId)
-                }}
-              >
-                Probar con video ({CAMERA_LABELS[activeCamId] || activeCamId})
-              </button>
+              {videoTests && (
+                <button
+                  className="btn-outline"
+                  onClick={() => {
+                    const cam = cameras.find((c) => c.id === activeCamId)
+                    const src = (cam && cam.default_video) || selectedVideo
+                    handleStartLive(src, activeCamId)
+                  }}
+                >
+                  Probar con video ({CAMERA_LABELS[activeCamId] || activeCamId})
+                </button>
+              )}
             </div>
 
             <div className="control-row">
@@ -999,6 +1019,7 @@ export default function App() {
           </select>
         </div>
 
+        {videoTests && (
         <div className="filter-group">
           <label>Origen</label>
           <label
@@ -1009,6 +1030,7 @@ export default function App() {
             Incluir pruebas con video
           </label>
         </div>
+        )}
 
         <div className="filter-group">
           <label>Registros</label>
@@ -1231,7 +1253,7 @@ export default function App() {
                           Iniciar conteo
                         </button>
                       ))}
-                    {cam.default_video && (
+                    {videoTests && cam.default_video && (
                       <button
                         className="btn-mini"
                         title="Reproduce una grabacion con marcas sin afectar el conteo en vivo"
