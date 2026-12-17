@@ -74,8 +74,13 @@ Un evento = cambio confirmado de ubicación de un objeto seguido (zona ↔ fuera
   tomada por Taper 327,6; recipiente naranja como Botella 346,0); a 20 cuadros/s 4 reales (Botella 297,95,
   290,2/292,7 en COCINA 2, recipiente sacado del Congelador 333,8) y 4 falsos (Botella 288,15/290,4 tapada por
   la cabeza de la señora; bolsas como Taper 275,6 y 327,3). Del 13/12 al 16/12 (v5) se registraban solo jarras.
-  **Por ahora (16/12, tarde): todas MENOS Taper**, solo en el `config/cameras.json` local (lista de las 16 clases
-  restantes; respaldo en `output/respaldos/cameras.json.antes_sin_taper`; la plantilla sigue en `"todas"`). Motivo:
+  **Selector del panel (16/12, noche; decisión del usuario para la presentación): se registran TODAS las clases
+  (`"todas"`, también en el config local) y el panel tiene "Mostrar: Todos los objetos / Solo jarras"** (filtra
+  registros, números, gráfico y CSV con `solo_jarras=true` en `/api/events`, `/api/metrics/hourly` y
+  `/api/events/export.csv`; `apply_event_filters(solo_jarras=...)` usa `JAR_ONLY_CLASSES`; por defecto "Todos";
+  el navegador recuerda la elección en localStorage `nex_solo_jarras`). Así no se pierde nada y los tapers falsos
+  se esquivan con un clic. Antes, durante unas horas: todas MENOS Taper en el config local (respaldo en
+  `output/respaldos/cameras.json.sin_taper_16-12`; el anterior a eso en `cameras.json.antes_sin_taper`). Motivo:
   demo en vivo de COCINA 2 VIDEO 1 con v6 (hasta 345 s, revisada a ojo): 10 registros = 5 reales (Botella
   290,2/292,65; Jarra tapa naranja 292,95/299,0; Jarra de vidrio 325,75), 1 probable (Jarra 313,0) y 4 falsos,
   TODOS Taper (275,65 recipiente quieto con gente pasando; 324,05 recipiente que queda a la vista al quitar una
