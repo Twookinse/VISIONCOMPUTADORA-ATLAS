@@ -961,17 +961,6 @@ a.btn-outline {
   text-decoration: none;
 }
 
-.error-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3rem;
-}
-
-.error-cell .error-chip {
-  margin-left: 0;
-}
-
 /* Fila marcada como error: se ve, pero apagada y tachada */
 .events-table tr.row-error td {
   background: #fafafa;

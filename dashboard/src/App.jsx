@@ -1262,8 +1262,8 @@ export default function App() {
         </h2>
         <p className="table-hint">
           {errorView === 'solo'
-            ? 'Estos registros no cuentan en los números, el gráfico ni el Excel. Usa "Quitar marca" si uno era correcto.'
-            : 'Haz clic en una foto para verla en grande. Si la foto muestra que el sistema se equivocó, usa "Marcar como error": el registro no se borra, pero deja de contar.'}
+            ? 'Estos registros no cuentan en los números, el gráfico ni el Excel. Si uno era correcto, abre su foto y usa "Quitar marca de error".'
+            : 'Haz clic en una foto para verla en grande. Si la foto muestra que el sistema se equivocó, usa "Marcar como error" en la ventana de la foto: el registro no se borra, pero deja de contar.'}
           {errorView === 'todos' && marcadosError > 0 && (
             <strong className="error-count">
               {' '}
@@ -1292,7 +1292,6 @@ export default function App() {
                   <th>Objeto</th>
                   <th>Movimiento</th>
                   <th>Foto</th>
-                  <th>¿Es un error?</th>
                 </tr>
               </thead>
               <tbody>
@@ -1307,6 +1306,11 @@ export default function App() {
                     </td>
                     <td>
                       <strong className="cell-text">{ev.class_name}</strong>
+                      {ev.marcado_error && (
+                        <span className="error-chip" title="No cuenta en los números ni en el Excel">
+                          Marcado como error
+                        </span>
+                      )}
                       {(ev.modo === 'demo' || ev.modo === 'prueba') && (
                         <span className="demo-chip" title="Detectado en una prueba con video grabado">
                           PRUEBA
@@ -1334,30 +1338,6 @@ export default function App() {
                         </button>
                       ) : (
                         <span className="muted-sm">Sin foto</span>
-                      )}
-                    </td>
-                    <td>
-                      {ev.marcado_error ? (
-                        <div className="error-cell">
-                          <span className="error-chip">Marcado como error</span>
-                          <button
-                            className="btn-mini"
-                            disabled={markingId === ev.id}
-                            title="El registro vuelve a contar en los números y el Excel"
-                            onClick={() => markEventError(ev, false)}
-                          >
-                            Quitar marca
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          className="btn-mini btn-mark-error"
-                          disabled={markingId === ev.id}
-                          title="El registro no se borra: queda tachado y deja de contar en los números y el Excel"
-                          onClick={() => markEventError(ev, true)}
-                        >
-                          Marcar como error
-                        </button>
                       )}
                     </td>
                   </tr>
