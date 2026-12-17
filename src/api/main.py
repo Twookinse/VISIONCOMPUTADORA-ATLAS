@@ -429,6 +429,7 @@ def list_events(
     date: Optional[str] = Query(None, description="Filtrar por JORNADA YYYY-MM-DD (de 08:00 a 07:59 del dia siguiente)"),
     shift: Optional[str] = Query(None, description="Turno: todos, dia, tarde, noche"),
     class_name: Optional[str] = Query(None, description="Filtrar por clase (ej: Jarra, Taper, Olla)"),
+    solo_jarras: bool = Query(False, description="Solo Jarra y Jarra Licuadora (selector del panel)"),
     event_type: Optional[str] = Query(None, description="Filtrar por tipo: 'salida' o 'entrada'"),
     zone: Optional[str] = Query(None, description="Filtrar por nombre de zona ROI"),
     include_demo: bool = Query(False, description="Incluir reproducciones con marcas de videos (demo)"),
@@ -444,6 +445,7 @@ def list_events(
         query = apply_event_filters(
             db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
             class_name=class_name, event_type=event_type, zone=zone, include_demo=include_demo,
+            solo_jarras=solo_jarras,
         )
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -463,13 +465,14 @@ def export_events_csv(
     date: Optional[str] = Query(None, description="Jornada YYYY-MM-DD"),
     shift: Optional[str] = Query(None),
     class_name: Optional[str] = Query(None),
+    solo_jarras: bool = Query(False, description="Solo Jarra y Jarra Licuadora (selector del panel)"),
     include_demo: bool = Query(False, description="Incluir pruebas con videos grabados"),
     db: Session = Depends(get_db),
 ):
     """Descarga los eventos del filtro en CSV (se abre directo en Excel)."""
     try:
         query = apply_event_filters(db.query(KitchenEvent), camera_id=camera_id, date=date, shift=shift,
-                                    class_name=class_name, include_demo=include_demo)
+                                    class_name=class_name, include_demo=include_demo, solo_jarras=solo_jarras)
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     out = io.StringIO()
@@ -487,7 +490,7 @@ def export_events_csv(
             ev.snapshot_file or "",
             "Prueba con video" if ev.mode in ("demo", "prueba") else "Camara en vivo" if ev.mode == "live" else "Video analizado",
         ])
-    name = f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}.csv"
+    name = f"nex_eventos_{date or 'todo'}{'_' + camera_id if camera_id else ''}{'_jarras' if solo_jarras else ''}.csv"
     # BOM UTF-8 para que Excel muestre bien los acentos
     return Response(content="\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -499,6 +502,7 @@ def hourly_metrics(
     date: Optional[str] = Query(None, description="Filtrar por JORNADA YYYY-MM-DD (de 08:00 a 07:59 del dia siguiente)"),
     shift: Optional[str] = Query(None, description="Turno: todos, dia, tarde, noche"),
     class_name: Optional[str] = Query(None, description="Filtrar por clase especifica (ej: Jarra)"),
+    solo_jarras: bool = Query(False, description="Solo Jarra y Jarra Licuadora (selector del panel)"),
     include_demo: bool = Query(False, description="Incluir reproducciones con marcas de videos (demo)"),
     db: Session = Depends(get_db),
 ):
@@ -518,7 +522,7 @@ def hourly_metrics(
                 func.count(KitchenEvent.id),
             ),
             camera_id=camera_id, date=date, shift=shift,
-            class_name=class_name, include_demo=include_demo,
+            class_name=class_name, include_demo=include_demo, solo_jarras=solo_jarras,
         )
     except FilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -575,6 +579,7 @@ def hourly_metrics(
         "jornada": jornada,
         "turno": shift or "todos",
         "clase_filtro": class_name or "todas",
+        "solo_jarras": solo_jarras,
         "jarras_levantadas_total": sum(b["jarras_levantadas"] for b in ordered),
         "jarras_devueltas_total": sum(b["jarras_devueltas"] for b in ordered),
         "objetos_levantados_total": objetos_lev,

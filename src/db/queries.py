@@ -1,6 +1,9 @@
 """
 Filtros comunes de consulta de eventos: camara, jornada, turno, clase, zona y modo.
 
+Ademas "solo jarras": muestra solo Jarra y Jarra Licuadora (selector del panel). Se registran
+todos los objetos y cada uno elige que ver: las jarras son lo que el modelo reconoce mejor.
+
 Jornada: el karaoke trabaja de noche, por lo que la "fecha" de un evento no es el
 dia calendario sino la JORNADA. Por defecto una jornada D va desde D a las 08:00
 hasta D+1 a las 07:59 (configurable con "jornada_inicio_hora" en config/cameras.json).
@@ -11,6 +14,7 @@ from datetime import datetime, time, timedelta
 
 from sqlalchemy import Integer, cast, func
 
+from src.analysis.kitchen import JAR_ONLY_CLASSES
 from src.config.cameras import load_cameras_config
 from src.db.models import KitchenEvent, COUNTED_MODES
 
@@ -59,8 +63,11 @@ def event_hour_expr():
 
 
 def apply_event_filters(query, camera_id=None, date=None, shift=None, class_name=None,
-                        event_type=None, zone=None, include_demo=False):
-    """Aplica los filtros estandar a una consulta sobre KitchenEvent."""
+                        event_type=None, zone=None, include_demo=False, solo_jarras=False):
+    """Aplica los filtros estandar a una consulta sobre KitchenEvent.
+
+    solo_jarras: deja solo las clases de jarras (JAR_ONLY_CLASSES). Se combina con class_name.
+    """
     if not include_demo:
         query = query.filter(KitchenEvent.mode.in_(COUNTED_MODES))
     if camera_id:
@@ -74,6 +81,8 @@ def apply_event_filters(query, camera_id=None, date=None, shift=None, class_name
         query = query.filter(event_hour_expr().in_(SHIFTS[shift]["hours"]))
     if class_name:
         query = query.filter(KitchenEvent.class_name == class_name)
+    if solo_jarras:
+        query = query.filter(KitchenEvent.class_name.in_(sorted(JAR_ONLY_CLASSES)))
     if event_type:
         query = query.filter(KitchenEvent.event_type == event_type)
     if zone:

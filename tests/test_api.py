@@ -165,6 +165,31 @@ def test_list_events_and_camera_filters():
     assert res_jar.json()["total"] == 2
 
 
+def test_filtro_solo_jarras():
+    """Selector "Solo jarras" del panel: se registran todos los objetos y se filtra al mostrar."""
+    res = client.get("/api/events?solo_jarras=true")
+    assert res.status_code == 200
+    assert res.json()["total"] == 3
+    assert {e["class_name"] for e in res.json()["eventos"]} == {"Jarra"}
+
+    # Los numeros de arriba y el grafico usan el mismo filtro
+    hr = client.get("/api/metrics/hourly?date=2026-11-22&solo_jarras=true").json()
+    assert hr["solo_jarras"] is True
+    assert hr["objetos_levantados_total"] == 2
+    assert hr["jarras_levantadas_total"] == 2
+    assert set(hr["totales_por_clase"]) == {"Jarra"}
+
+    # La descarga para Excel tambien
+    csv_res = client.get("/api/events/export.csv?solo_jarras=true")
+    assert csv_res.status_code == 200
+    lineas = [l for l in csv_res.text.strip().splitlines()[1:] if l]
+    assert len(lineas) == 3 and all(";Jarra;" in l for l in lineas)
+    assert "_jarras" in csv_res.headers["content-disposition"]
+
+    # Sin el filtro se ven todos (Taper y Olla incluidos)
+    assert client.get("/api/events").json()["total"] == 5
+
+
 def test_hourly_metrics_and_cameras():
     res = client.get("/api/metrics/hourly?date=2026-11-22&camera_id=cocina_1")
     assert res.status_code == 200

@@ -13,6 +13,10 @@ const SHIFTS = {
   noche: { label: 'Turno Noche Karaoke (21:00 - 04:59)', check: (h) => h >= 21 || h < 5 },
 }
 
+// Clases que entran en "Solo jarras" (igual que JAR_ONLY_CLASSES del servidor)
+const JAR_CLASSES = ['Jarra', 'Jarra Licuadora']
+const SOLO_JARRAS_KEY = 'nex_solo_jarras'
+
 const CAMERA_LABELS = {
   cocina_1: 'Cocina 1',
   cocina_2: 'Cocina 2',
@@ -58,6 +62,27 @@ export default function App() {
   const [dateFilter, setDateFilter] = useState('')
   const [shiftFilter, setShiftFilter] = useState('todos')
   const [classFilter, setClassFilter] = useState('')
+  // Se registran todos los objetos; este selector elige si se muestran todos o solo jarras
+  // (lo que el modelo reconoce mejor). Se recuerda en este navegador.
+  const [soloJarras, setSoloJarras] = useState(() => {
+    try {
+      return window.localStorage.getItem(SOLO_JARRAS_KEY) === '1'
+    } catch (e) {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SOLO_JARRAS_KEY, soloJarras ? '1' : '0')
+    } catch (e) {
+      // sin almacenamiento local: el selector vuelve a "Todos" al recargar
+    }
+  }, [soloJarras])
+  const handleSoloJarras = (value) => {
+    setSoloJarras(value)
+    // Si se elige "Solo jarras" con otro objeto seleccionado, no quedaria nada que mostrar
+    if (value && classFilter && !JAR_CLASSES.includes(classFilter)) setClassFilter('')
+  }
   // Incluir en el registro las reproducciones de videos grabados (modo demo/prueba).
   // Se activa solo si ninguna camara tiene RTSP (PC de pruebas o presentacion).
   const [includeDemo, setIncludeDemo] = useState(false)
@@ -76,6 +101,7 @@ export default function App() {
       if (dateFilter) params.set('date', dateFilter)
       if (shiftFilter && shiftFilter !== 'todos') params.set('shift', shiftFilter)
       if (classFilter) params.set('class_name', classFilter)
+      if (soloJarras) params.set('solo_jarras', 'true')
       if (includeDemo) params.set('include_demo', 'true')
 
       const [evRes, hrRes] = await Promise.all([
@@ -99,7 +125,7 @@ export default function App() {
     } finally {
       setLoading(false)
     }
-  }, [cameraFilter, dateFilter, shiftFilter, classFilter, includeDemo])
+  }, [cameraFilter, dateFilter, shiftFilter, classFilter, soloJarras, includeDemo])
 
   // Estado del monitor en vivo y del analisis en segundo plano (cambia seguido)
   const fetchStatus = useCallback(async () => {
@@ -870,10 +896,30 @@ export default function App() {
         </div>
 
         <div className="filter-group">
+          <label>Mostrar</label>
+          <div className="scope-switch">
+            <button
+              className={`btn-mini ${!soloJarras ? 'active-blue' : ''}`}
+              title="Todos los objetos registrados (tapers, botellas, ollas... se equivocan mas: revisa la foto)"
+              onClick={() => handleSoloJarras(false)}
+            >
+              Todos los objetos
+            </button>
+            <button
+              className={`btn-mini ${soloJarras ? 'active-blue' : ''}`}
+              title="Solo jarras y jarras de licuadora: lo que el sistema reconoce mejor"
+              onClick={() => handleSoloJarras(true)}
+            >
+              Solo jarras
+            </button>
+          </div>
+        </div>
+
+        <div className="filter-group">
           <label>Objeto</label>
           <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
-            <option value="">Todos los objetos</option>
-            {availableClasses.map((cls) => (
+            <option value="">{soloJarras ? 'Todas las jarras' : 'Todos los objetos'}</option>
+            {availableClasses.filter((cls) => !soloJarras || JAR_CLASSES.includes(cls)).map((cls) => (
               <option key={cls} value={cls}>
                 {cls}
               </option>
@@ -905,6 +951,7 @@ export default function App() {
                 date: dateFilter,
                 shift: shiftFilter !== 'todos' ? shiftFilter : '',
                 class_name: classFilter,
+                solo_jarras: soloJarras ? 'true' : '',
                 include_demo: includeDemo ? 'true' : '',
               }).filter(([, v]) => v)
             )
@@ -926,7 +973,9 @@ export default function App() {
         </div>
 
         <div className="kpi-card">
-          <span className="kpi-title">Total Objetos Levantados</span>
+          <span className="kpi-title">
+            {soloJarras ? 'Total Levantados (solo jarras)' : 'Total Objetos Levantados'}
+          </span>
           <strong className="kpi-value">{kpis.objLev}</strong>
           <span className="kpi-sub">Devueltos a zona: {kpis.objDev}</span>
         </div>
@@ -936,6 +985,7 @@ export default function App() {
           <strong className="kpi-value">{kpis.movimientos}</strong>
           <span className="kpi-sub">
             Filtro: {cameraFilter ? CAMERA_LABELS[cameraFilter] : 'Todas las camaras'}
+            {soloJarras ? ' · Solo jarras' : ''}
           </span>
         </div>
 
@@ -1108,7 +1158,7 @@ export default function App() {
       {/* TABLA DE BITACORA */}
       <section className="panel table-panel">
         <h2>
-          Detalle de Movimientos Registrados (
+          Detalle de Movimientos Registrados{soloJarras ? ' — Solo jarras' : ''} (
           {eventsTotal > filteredEvents.length
             ? `ultimos ${Math.min(150, filteredEvents.length)} de ${eventsTotal}`
             : eventsTotal}
