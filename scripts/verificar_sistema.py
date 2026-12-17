@@ -13,6 +13,7 @@ Uso:
 
 import argparse
 import importlib
+import importlib.metadata
 import json
 import shutil
 import sys
@@ -66,7 +67,11 @@ def check_packages():
         except ImportError:
             missing.append(package)
             continue
-        version = getattr(mod, "__version__", "")
+        # Version del paquete instalado (cv2.__version__ dice "5.0.0" y el paquete es 5.0.0.93)
+        try:
+            version = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            version = getattr(mod, "__version__", "")
         pin = pins.get(package)
         if pin and version and not version.startswith(pin.split("+")[0]):
             report(WARN, f"{package} {version}", f"requirements.txt pide {pin}")
