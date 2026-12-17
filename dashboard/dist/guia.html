@@ -86,7 +86,7 @@
       <li><a href="#encender">Encender y abrir el panel</a></li>
       <li><a href="#panel">Leer el panel</a></li>
       <li><a href="#camaras">Ver las cámaras en vivo</a></li>
-      <li><a href="#fotos">Revisar un movimiento con su foto</a></li>
+      <li><a href="#fotos">Revisar un movimiento con su foto y marcar errores</a></li>
       <li><a href="#excel">Descargar los datos en Excel</a></li>
       <li><a href="#problemas">Qué hacer si algo falla</a></li>
       <li><a href="#cuidados">Cuidados importantes</a></li>
@@ -144,7 +144,7 @@
       <tr><td><strong>Resumen por tipo de objeto</strong></td>
           <td>Cuántos movimientos tuvo cada tipo de objeto.</td></tr>
       <tr><td><strong>Detalle de movimientos</strong></td>
-          <td>La lista de cada movimiento con su hora, cámara, lugar y foto.</td></tr>
+          <td>La lista de cada movimiento con su fecha y hora, cámara, objeto y una foto pequeña.</td></tr>
     </table>
     <h3>Filtros</h3>
     <p>
@@ -184,14 +184,26 @@
   </section>
 
   <section id="fotos">
-    <h2>5. Revisar un movimiento con su foto</h2>
+    <h2>5. Revisar un movimiento con su foto y marcar errores</h2>
     <ol class="pasos">
-      <li>En <strong>Detalle de movimientos</strong>, busca el movimiento (puedes filtrar por fecha, turno u objeto).</li>
-      <li>Presiona <span class="boton">Ver Foto</span>. Se abre la imagen del momento exacto, con el objeto resaltado:
-          <strong>rojo</strong> = levantado, <strong>verde</strong> = devuelto.</li>
-      <li>Si la foto muestra un error (por ejemplo, contó algo que no se movió), anota la hora y avísale al técnico.
-          Esos casos sirven para mejorar el sistema.</li>
+      <li>En <strong>Detalle de movimientos</strong>, busca el movimiento (puedes filtrar por fecha, turno u objeto).
+          Cada fila trae una <strong>foto pequeña</strong> del momento.</li>
+      <li>Haz clic en la foto pequeña para verla en grande. El objeto aparece en un recuadro:
+          <strong>rojo</strong> = levantado, <strong>verde</strong> = devuelto. Si dice "estaba aquí", marca el
+          lugar de donde se llevaron el objeto.</li>
+      <li>Con <span class="boton">← Anterior</span> y <span class="boton">Siguiente →</span> (o las flechas del
+          teclado) pasas a la foto de la fila de arriba o de abajo sin cerrar la ventana.
+          <span class="boton">Pantalla completa</span> (o un clic en la foto) la agranda a toda la pantalla.</li>
+      <li>Si la foto muestra que el sistema se equivocó (por ejemplo, contó algo que no se movió), presiona
+          <span class="boton">Marcar como error</span>, en la tabla o en la ventana de la foto. El registro
+          <strong>no se borra</strong>: queda tachado y deja de contar en los números, el gráfico y el Excel.</li>
+      <li>Si te equivocaste, presiona <span class="boton">Quitar marca</span> y vuelve a contar.</li>
     </ol>
+    <p>
+      Para ver solo los registros marcados, en <strong>Registros</strong> (arriba, junto a los filtros) elige
+      <strong>Marcados como error</strong>. Para volver a la lista completa, elige <strong>Todos</strong>.
+      Los registros marcados también sirven al técnico para mejorar el sistema.
+    </p>
   </section>
 
   <section id="excel">
@@ -201,6 +213,11 @@
       <li>Presiona <span class="boton">Descargar Excel (CSV)</span>.</li>
       <li>Abre el archivo descargado con Excel: tiene una fila por cada movimiento.</li>
     </ol>
+    <p>
+      El Excel <strong>no incluye los registros marcados como error</strong>. Si estás viendo
+      <strong>Registros: Marcados como error</strong>, el botón cambia a
+      <span class="boton">Descargar marcados (CSV)</span> y descarga solo esos.
+    </p>
   </section>
 
   <section id="problemas">
@@ -217,7 +234,8 @@
       <tr><td>Se cortó la luz o se reinició la PC</td>
           <td>No hay que hacer nada: al volver a encender, Nex Vision empieza a contar solo.</td></tr>
       <tr><td>Un conteo parece raro</td>
-          <td>Revisa la foto del movimiento (sección 5) y anota la hora para el técnico.</td></tr>
+          <td>Revisa la foto del movimiento (sección 5). Si el sistema se equivocó, presiona
+              <span class="boton">Marcar como error</span>: deja de contar.</td></tr>
     </table>
   </section>
 

@@ -896,3 +896,139 @@ a.btn-outline {
   background: rgba(97, 175, 254, 0.15);
   border: 1px solid #61affe;
 }
+
+/* ---- Registros: marcar como error, miniaturas y visor de fotos ---- */
+.btn-mini.active-red {
+  background: #f93e3e;
+  color: #fff;
+  border-color: #f93e3e;
+}
+
+.table-hint {
+  margin: -0.3rem 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.error-count {
+  color: #b42318;
+}
+
+.thumb-btn {
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: #1b1b1b;
+  cursor: zoom-in;
+  display: block;
+  line-height: 0;
+}
+
+.thumb-btn:hover {
+  border-color: #61affe;
+  box-shadow: 0 0 0 2px rgba(97, 175, 254, 0.35);
+}
+
+.thumb-img {
+  width: 132px;
+  height: 74px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.btn-mark-error {
+  color: #b42318;
+  border-color: #f4a3a3;
+  white-space: nowrap;
+}
+
+.btn-mark-error:hover:not(:disabled) {
+  background: #fdecec;
+  border-color: #f93e3e;
+}
+
+.error-chip {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 3px;
+  background: #fdecec;
+  color: #b42318;
+  border: 1px solid #f4a3a3;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.error-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.error-cell .error-chip {
+  margin-left: 0;
+}
+
+/* Fila marcada como error: se ve, pero apagada y tachada */
+.events-table tr.row-error td {
+  background: #fafafa;
+}
+
+.events-table tr.row-error .cell-text,
+.events-table tr.row-error .cam-chip,
+.events-table tr.row-error .action-tag {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.events-table tr.row-error .thumb-img {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.modal-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.modal-snapshot-img {
+  cursor: zoom-in;
+  display: block;
+}
+
+/* Pantalla completa: la foto ocupa toda la ventana */
+.modal-card.modal-full {
+  max-width: none;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-backdrop:has(.modal-full) {
+  padding: 0;
+}
+
+.modal-full .modal-snapshot-img {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  cursor: zoom-out;
+}

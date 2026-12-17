@@ -49,6 +49,12 @@ export default function App() {
   const [viewMode, setViewMode] = useState('limpia')
   const [showZones, setShowZones] = useState(true)
   const [modalEvent, setModalEvent] = useState(null)
+  const [modalFull, setModalFull] = useState(false)
+  // Registros marcados como error por el dueno: no cuentan en numeros, grafico ni Excel.
+  // 'todos' los muestra tachados en la tabla; 'solo' muestra unicamente los marcados.
+  const [errorView, setErrorView] = useState('todos')
+  const [marcadosError, setMarcadosError] = useState(0)
+  const [markingId, setMarkingId] = useState(null)
   const [uploadingVideo, setUploadingVideo] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
   const [lastReport, setLastReport] = useState(null)
@@ -103,9 +109,11 @@ export default function App() {
       if (classFilter) params.set('class_name', classFilter)
       if (soloJarras) params.set('solo_jarras', 'true')
       if (includeDemo) params.set('include_demo', 'true')
+      const evParams = new URLSearchParams(params)
+      evParams.set('errores', errorView === 'solo' ? 'solo' : 'incluir')
 
       const [evRes, hrRes] = await Promise.all([
-        fetch(`${API_BASE}/api/events?${params.toString()}`),
+        fetch(`${API_BASE}/api/events?${evParams.toString()}`),
         fetch(`${API_BASE}/api/metrics/hourly?${params.toString()}`),
       ])
       if (seq !== metricsRequestSeq.current) return
@@ -114,6 +122,7 @@ export default function App() {
         if (seq !== metricsRequestSeq.current) return
         setEvents(evData.eventos || [])
         setEventsTotal(evData.total ?? (evData.eventos || []).length)
+        setMarcadosError(evData.marcados_error || 0)
         setMetrics(hrData)
         setHourly(hrData.por_hora || [])
         setTotalsByClass(hrData.totales_por_clase || {})
@@ -125,7 +134,7 @@ export default function App() {
     } finally {
       setLoading(false)
     }
-  }, [cameraFilter, dateFilter, shiftFilter, classFilter, soloJarras, includeDemo])
+  }, [cameraFilter, dateFilter, shiftFilter, classFilter, soloJarras, includeDemo, errorView])
 
   // Estado del monitor en vivo y del analisis en segundo plano (cambia seguido)
   const fetchStatus = useCallback(async () => {
@@ -515,6 +524,69 @@ export default function App() {
 
   // El turno ya se filtra en el servidor; los eventos llegan filtrados
   const filteredEvents = events
+  const shownEvents = filteredEvents.slice(0, 150)
+
+  // Marcar / quitar la marca de error: el registro no se borra, solo deja de contar
+  const markEventError = async (ev, marcado) => {
+    setMarkingId(ev.id)
+    try {
+      const res = await fetch(`${API_BASE}/api/events/${ev.id}/error`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ marcado }),
+      })
+      if (!res.ok) {
+        setActionMsg('No se pudo cambiar la marca del registro. Intenta de nuevo.')
+        return
+      }
+      const data = await res.json()
+      const updated = data.evento
+      // Se actualiza la fila al instante (queda tachada o vuelve a la normalidad)
+      setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+      setModalEvent((cur) => (cur && cur.id === updated.id ? updated : cur))
+      setActionMsg(
+        marcado
+          ? `Registro #${updated.id} marcado como error: ya no cuenta en los números ni en el Excel.`
+          : `Registro #${updated.id} vuelve a contar.`
+      )
+      fetchMetrics()
+    } catch (err) {
+      setActionMsg('No se pudo cambiar la marca del registro (sin conexión con el servidor).')
+    } finally {
+      setMarkingId(null)
+    }
+  }
+
+  // Visor de fotos: recorre las fotos de la tabla con Anterior / Siguiente
+  const photoEvents = shownEvents.filter((e) => e.snapshot_url)
+  const modalIndex = modalEvent ? photoEvents.findIndex((e) => e.id === modalEvent.id) : -1
+  const openPhoto = (ev) => {
+    setModalEvent(ev)
+    setModalFull(false)
+  }
+  const closePhoto = () => {
+    setModalEvent(null)
+    setModalFull(false)
+  }
+  const goPhoto = (delta) => {
+    const next = photoEvents[modalIndex + delta]
+    if (modalIndex >= 0 && next) setModalEvent(next)
+  }
+  const goPhotoRef = useRef(goPhoto)
+  goPhotoRef.current = goPhoto
+  useEffect(() => {
+    if (!modalEvent) return undefined
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft') goPhotoRef.current(-1)
+      else if (e.key === 'ArrowRight') goPhotoRef.current(1)
+      else if (e.key === 'Escape') {
+        setModalEvent(null)
+        setModalFull(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [modalEvent])
 
   // KPIs calculados por el servidor sobre TODOS los eventos del filtro
   // (antes se contaban en el navegador solo los ultimos 300 eventos)
@@ -938,12 +1010,32 @@ export default function App() {
           </label>
         </div>
 
+        <div className="filter-group">
+          <label>Registros</label>
+          <div className="scope-switch">
+            <button
+              className={`btn-mini ${errorView === 'todos' ? 'active-blue' : ''}`}
+              title="Todos los registros. Los marcados como error se ven tachados y no cuentan."
+              onClick={() => setErrorView('todos')}
+            >
+              Todos
+            </button>
+            <button
+              className={`btn-mini ${errorView === 'solo' ? 'active-red' : ''}`}
+              title="Ver solo los registros que alguien marcó como error (para revisarlos o quitarles la marca)"
+              onClick={() => setErrorView('solo')}
+            >
+              Marcados como error{errorView === 'todos' && marcadosError > 0 ? ` (${marcadosError})` : ''}
+            </button>
+          </div>
+        </div>
+
         <button className="btn-secondary" onClick={fetchData}>
           Refrescar
         </button>
         <a
           className="btn-outline"
-          title="Descarga los movimientos de los filtros actuales para abrirlos en Excel"
+          title="Descarga los movimientos de los filtros actuales para abrirlos en Excel (sin los marcados como error)"
           href={`${API_BASE}/api/events/export.csv?${new URLSearchParams(
             Object.fromEntries(
               Object.entries({
@@ -953,11 +1045,12 @@ export default function App() {
                 class_name: classFilter,
                 solo_jarras: soloJarras ? 'true' : '',
                 include_demo: includeDemo ? 'true' : '',
+                errores: errorView === 'solo' ? 'solo' : '',
               }).filter(([, v]) => v)
             )
           ).toString()}`}
         >
-          Descargar Excel (CSV)
+          {errorView === 'solo' ? 'Descargar marcados (CSV)' : 'Descargar Excel (CSV)'}
         </a>
         <a className="btn-outline" href="/guia.html" target="_blank" rel="noreferrer" title="Guia de uso">
           Ayuda
@@ -1158,79 +1251,114 @@ export default function App() {
       {/* TABLA DE BITACORA */}
       <section className="panel table-panel">
         <h2>
-          Detalle de Movimientos Registrados{soloJarras ? ' — Solo jarras' : ''} (
+          {errorView === 'solo'
+            ? 'Registros marcados como error'
+            : `Detalle de Movimientos Registrados${soloJarras ? ' — Solo jarras' : ''}`}{' '}
+          (
           {eventsTotal > filteredEvents.length
-            ? `ultimos ${Math.min(150, filteredEvents.length)} de ${eventsTotal}`
+            ? `últimos ${Math.min(150, filteredEvents.length)} de ${eventsTotal}`
             : eventsTotal}
           )
         </h2>
+        <p className="table-hint">
+          {errorView === 'solo'
+            ? 'Estos registros no cuentan en los números, el gráfico ni el Excel. Usa "Quitar marca" si uno era correcto.'
+            : 'Haz clic en una foto para verla en grande. Si la foto muestra que el sistema se equivocó, usa "Marcar como error": el registro no se borra, pero deja de contar.'}
+          {errorView === 'todos' && marcadosError > 0 && (
+            <strong className="error-count">
+              {' '}
+              {marcadosError === 1
+                ? '1 registro marcado como error (no cuenta).'
+                : `${marcadosError} registros marcados como error (no cuentan).`}
+            </strong>
+          )}
+        </p>
         {loading ? (
           <p className="empty-msg">Cargando registros...</p>
         ) : filteredEvents.length === 0 ? (
-          <p className="empty-msg">Sin movimientos para los filtros seleccionados.</p>
+          <p className="empty-msg">
+            {errorView === 'solo'
+              ? 'No hay registros marcados como error para los filtros seleccionados.'
+              : 'Sin movimientos para los filtros seleccionados.'}
+          </p>
         ) : (
           <div className="table-responsive">
             <table className="events-table">
               <thead>
                 <tr>
                   <th>Nro</th>
-                  <th>Camara</th>
+                  <th>Fecha y hora</th>
+                  <th>Cámara</th>
                   <th>Objeto</th>
-                  <th>Track</th>
                   <th>Movimiento</th>
-                  <th>Zona ROI</th>
-                  <th>Momento</th>
-                  <th>Evidencia</th>
-                  <th>Fecha y Hora</th>
+                  <th>Foto</th>
+                  <th>¿Es un error?</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredEvents.slice(0, 150).map((ev) => (
-                  <tr key={ev.id}>
-                    <td>#{ev.id}</td>
-                    <td>
-                      <span className="cam-chip">
-                        {CAMERA_LABELS[ev.camera_id] || ev.camera_id}
-                      </span>
+                {shownEvents.map((ev) => (
+                  <tr key={ev.id} className={ev.marcado_error ? 'row-error' : ''}>
+                    <td className="cell-text">#{ev.id}</td>
+                    <td className="cell-text">
+                      {ev.created_at ? new Date(ev.created_at).toLocaleString('es-BO') : '-'}
                     </td>
                     <td>
-                      <strong>{ev.class_name}</strong>
+                      <span className="cam-chip">{CAMERA_LABELS[ev.camera_id] || ev.camera_id}</span>
+                    </td>
+                    <td>
+                      <strong className="cell-text">{ev.class_name}</strong>
                       {(ev.modo === 'demo' || ev.modo === 'prueba') && (
                         <span className="demo-chip" title="Detectado en una prueba con video grabado">
                           PRUEBA
                         </span>
                       )}
                     </td>
-                    <td>#{ev.track_id}</td>
                     <td>
-                      <span
-                        className={`action-tag ${
-                          ev.event_type === 'salida' ? 'tag-lifted' : 'tag-returned'
-                        }`}
-                      >
-                        {ev.event_type === 'salida' ? 'LEVANTADO (Salida)' : 'DEVUELTO (Entrada)'}
+                      <span className={`action-tag ${ev.event_type === 'salida' ? 'tag-lifted' : 'tag-returned'}`}>
+                        {ev.event_type === 'salida' ? 'Levantado' : 'Devuelto'}
                       </span>
-                    </td>
-                    <td>{ev.zone}</td>
-                    <td>
-                      {ev.time_s}s (f.{ev.frame})
                     </td>
                     <td>
                       {ev.snapshot_url ? (
                         <button
-                          className="btn-snapshot"
-                          onClick={() => setModalEvent(ev)}
+                          className="thumb-btn"
+                          title="Ver la foto en grande"
+                          onClick={() => openPhoto(ev)}
                         >
-                          Ver Foto
+                          <img
+                            src={`${API_BASE}${ev.snapshot_url}`}
+                            alt={`Foto del registro ${ev.id}`}
+                            className="thumb-img"
+                            loading="lazy"
+                          />
                         </button>
                       ) : (
-                        <span className="muted-sm">-</span>
+                        <span className="muted-sm">Sin foto</span>
                       )}
                     </td>
                     <td>
-                      {ev.created_at
-                        ? new Date(ev.created_at).toLocaleString('es-BO')
-                        : '-'}
+                      {ev.marcado_error ? (
+                        <div className="error-cell">
+                          <span className="error-chip">Marcado como error</span>
+                          <button
+                            className="btn-mini"
+                            disabled={markingId === ev.id}
+                            title="El registro vuelve a contar en los números y el Excel"
+                            onClick={() => markEventError(ev, false)}
+                          >
+                            Quitar marca
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="btn-mini btn-mark-error"
+                          disabled={markingId === ev.id}
+                          title="El registro no se borra: queda tachado y deja de contar en los números y el Excel"
+                          onClick={() => markEventError(ev, true)}
+                        >
+                          Marcar como error
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -1240,29 +1368,74 @@ export default function App() {
         )}
       </section>
 
-      {/* VISOR MODAL DE FOTO DE EVIDENCIA (SNAPSHOT) */}
+      {/* VISOR DE FOTOS: grande, anterior / siguiente, pantalla completa y marcar como error */}
       {modalEvent && (
-        <div className="modal-backdrop" onClick={() => setModalEvent(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" onClick={closePhoto}>
+          <div className={`modal-card ${modalFull ? 'modal-full' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h3>
-                  Evidencia #{modalEvent.id} — {modalEvent.class_name} (#{modalEvent.track_id})
+                  Registro #{modalEvent.id} — {modalEvent.class_name}{' '}
+                  {modalEvent.event_type === 'salida' ? 'levantado' : 'devuelto'}
+                  {modalEvent.marcado_error && <span className="error-chip">Marcado como error</span>}
                 </h3>
                 <p className="subtitle">
                   {CAMERA_LABELS[modalEvent.camera_id] || modalEvent.camera_id} ·{' '}
-                  {modalEvent.event_type === 'salida' ? 'LEVANTADO (Salida)' : 'DEVUELTO (Entrada)'} · Zona:{' '}
-                  <strong>{modalEvent.zone}</strong> · Segundo {modalEvent.time_s}s
+                  {modalEvent.created_at ? new Date(modalEvent.created_at).toLocaleString('es-BO') : ''}
+                  {modalIndex >= 0 && ` · Foto ${modalIndex + 1} de ${photoEvents.length}`}
                 </p>
               </div>
-              <button className="btn-danger" onClick={() => setModalEvent(null)}>
+              <button className="btn-danger" onClick={closePhoto}>
                 Cerrar
               </button>
             </div>
+            <div className="modal-toolbar">
+              <button
+                className="btn-outline"
+                disabled={modalIndex <= 0}
+                title="Registro anterior de la tabla (tecla ←)"
+                onClick={() => goPhoto(-1)}
+              >
+                ← Anterior
+              </button>
+              <button
+                className="btn-outline"
+                disabled={modalIndex < 0 || modalIndex >= photoEvents.length - 1}
+                title="Registro siguiente de la tabla (tecla →)"
+                onClick={() => goPhoto(1)}
+              >
+                Siguiente →
+              </button>
+              <button className="btn-outline" onClick={() => setModalFull((v) => !v)}>
+                {modalFull ? 'Achicar' : 'Pantalla completa'}
+              </button>
+              <span className="toolbar-spacer" />
+              {modalEvent.marcado_error ? (
+                <button
+                  className="btn-outline"
+                  disabled={markingId === modalEvent.id}
+                  title="El registro vuelve a contar en los números y el Excel"
+                  onClick={() => markEventError(modalEvent, false)}
+                >
+                  Quitar marca de error
+                </button>
+              ) : (
+                <button
+                  className="btn-outline btn-mark-error"
+                  disabled={markingId === modalEvent.id}
+                  title="El registro no se borra: queda tachado y deja de contar en los números y el Excel"
+                  onClick={() => markEventError(modalEvent, true)}
+                >
+                  Marcar como error
+                </button>
+              )}
+            </div>
             <img
               src={`${API_BASE}${modalEvent.snapshot_url}`}
-              alt={`Captura del evento ${modalEvent.id}`}
+              alt={`Foto del registro ${modalEvent.id}`}
               className="modal-snapshot-img"
+              title={modalFull ? 'Clic para achicar' : 'Clic para ver en pantalla completa'}
+              onClick={() => setModalFull((v) => !v)}
             />
           </div>
         </div>
